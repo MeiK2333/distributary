@@ -42,6 +42,8 @@ class Test(TimestampMixin, Base):
     verified: Mapped[bool] = mapped_column(default=False)
     pretest: Mapped[bool] = mapped_column(default=False)
     sample: Mapped[bool] = mapped_column(default=False)
+    # 创建来源：manual（网页编辑）/ upload（文件上传）/ generator
+    source: Mapped[str] = mapped_column(String(16), default="manual")
 
 
 class User(TimestampMixin, Base):

@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 DisplayFormat = Literal["html", "markdown", "plain", "latex"]
 JudgeMode = Literal["standard", "special"]
 JudgeStyle = Literal["acm", "oi"]
+TestSource = Literal["manual", "upload", "generator"]
 
 
 class ProblemCreate(BaseModel):
@@ -84,6 +85,7 @@ class TestOut(BaseModel):
     verified: bool
     pretest: bool
     sample: bool
+    source: TestSource
     created_at: datetime
     updated_at: datetime
 

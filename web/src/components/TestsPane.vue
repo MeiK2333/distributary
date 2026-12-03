@@ -269,6 +269,12 @@ const columns = computed<DataTableColumns<TestItem>>(() => {
   }
   cols.push(
     {
+      title: t('tests.source'),
+      key: 'source',
+      width: 100,
+      render: (row) => t(`tests.source_${row.source}`),
+    },
+    {
       title: t('tests.sample'),
       key: 'sample',
       width: 90,

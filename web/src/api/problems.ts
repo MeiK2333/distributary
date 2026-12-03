@@ -61,6 +61,8 @@ export function listProblems(page: number, pageSize: number): Promise<ProblemPag
   return request<ProblemPage>(`/api/problems?page=${page}&page_size=${pageSize}`)
 }
 
+export type TestSource = 'manual' | 'upload' | 'generator'
+
 export interface TestItem {
   id: number
   name: string
@@ -70,6 +72,7 @@ export interface TestItem {
   verified: boolean
   pretest: boolean
   sample: boolean
+  source: TestSource
   created_at: string
   updated_at: string
 }
