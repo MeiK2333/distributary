@@ -7,10 +7,22 @@ authors = [
     { name = "MeiK2333", email = "meik2333@gmail.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "fastapi>=0.165.0",
+    "pydantic>=2.14.4",
+    "river-sandbox>=0.1.2,<0.2",
+]
 
 [project.scripts]
 distributary = "distributary:main"
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+src = ["src"]
 
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14.0"]
