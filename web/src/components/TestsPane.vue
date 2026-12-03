@@ -106,6 +106,8 @@ const flagSwitch = (row: TestItem, field: 'sample' | 'pretest') =>
 
 // ---- 查看数据 ----
 
+// 显隐与数据分开：关闭只收起 showView，离场动画期间标题和内容仍在；数据在动画结束后再清
+const showView = ref(false)
 const viewBox = ref<TestItem | null>(null)
 const viewLoading = ref(false)
 const viewContent = ref<TestContent | null>(null)
@@ -114,19 +116,21 @@ async function openView(row: TestItem) {
   viewBox.value = row
   viewContent.value = null
   viewLoading.value = true
+  showView.value = true
   try {
     viewContent.value = await getTestContent(props.displayId, row.id)
-  } catch (err) {
-    viewBox.value = null
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
-  } finally {
     viewLoading.value = false
+  } catch (err) {
+    // 转圈保持到离场动画结束，避免卡片先塌成空白
+    showView.value = false
+    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
   }
 }
 
-function closeView() {
+function clearView() {
   viewBox.value = null
   viewContent.value = null
+  viewLoading.value = false
 }
 
 // ---- 删除 ----
@@ -361,11 +365,11 @@ const pagination = computed<PaginationProps>(() => ({
     </div>
   </n-modal>
   <n-modal
-    :show="viewBox !== null"
+    v-model:show="showView"
     preset="card"
     style="width: 720px"
     :title="viewBox ? t('tests.viewTitle', { name: viewBox.name }) : ''"
-    @update:show="closeView"
+    @after-leave="clearView"
   >
     <n-spin v-if="viewLoading" size="large" style="display: block; margin: 32px 0" />
     <div v-else-if="viewContent" class="view-table">

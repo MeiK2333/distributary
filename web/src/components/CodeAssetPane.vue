@@ -72,7 +72,14 @@ function formatTime(value: string): string {
 
 // ---- 查看代码 ----
 
+// 显隐与数据分开：关闭只收起 showView，离场动画期间内容仍在；viewBox 在动画结束后再清
+const showView = ref(false)
 const viewBox = ref<CodeAssetItem | null>(null)
+
+function openView(row: CodeAssetItem) {
+  viewBox.value = row
+  showView.value = true
+}
 
 // ---- 编辑 / 新增共用表单 ----
 
@@ -185,9 +192,7 @@ function iconButton(icon: () => ReturnType<typeof h>, onClick: () => void, type?
 
 function actionsCell(row: CodeAssetItem) {
   return h('div', { class: 'row-actions' }, [
-    iconButton(eyeIcon, () => {
-      viewBox.value = row
-    }),
+    iconButton(eyeIcon, () => openView(row)),
     iconButton(editIcon, () => openEdit(row)),
     h(
       NPopconfirm,
@@ -263,10 +268,10 @@ const pagination = computed<PaginationProps>(() => ({
     remote
   />
   <n-modal
-    :show="viewBox !== null"
+    v-model:show="showView"
     preset="card"
     style="width: 720px"
-    @update:show="viewBox = null"
+    @after-leave="viewBox = null"
   >
     <template v-if="viewBox">
       <div class="view-meta">
