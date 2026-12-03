@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { ref, watchEffect } from 'vue'
+import { ref, watch, watchEffect } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { locales, type Locale } from './i18n'
+
+const { t, locale } = useI18n()
+
+watch(locale, (value) => {
+  localStorage.setItem('locale', value)
+  document.documentElement.lang = value
+}, { immediate: true })
 
 type Theme = 'light' | 'dark'
 
@@ -15,6 +24,13 @@ watchEffect(() => {
 function toggleTheme() {
   theme.value = theme.value === 'light' ? 'dark' : 'light'
 }
+
+const localeMenuOpen = ref(false)
+
+function chooseLocale(value: Locale) {
+  locale.value = value
+  localeMenuOpen.value = false
+}
 </script>
 
 <template>
@@ -23,15 +39,51 @@ function toggleTheme() {
       <div class="topbar-left">
         <RouterLink class="brand" to="/">Distributary</RouterLink>
         <nav class="nav">
-          <RouterLink class="nav-link" to="/">首页</RouterLink>
-          <RouterLink class="nav-link" to="/problems">题目</RouterLink>
+          <RouterLink class="nav-link" to="/">{{ t('menu.home') }}</RouterLink>
+          <RouterLink class="nav-link" to="/problems">{{ t('menu.problems') }}</RouterLink>
         </nav>
       </div>
       <div class="topbar-right">
+        <div class="locale">
+          <button
+            class="icon-btn"
+            type="button"
+            aria-label="Language"
+            @click="localeMenuOpen = !localeMenuOpen"
+          >
+            <svg
+              class="theme-icon"
+              aria-hidden="true"
+              focusable="false"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+            >
+              <path d="M0 0h24v24H0z" fill="none" />
+              <path
+                d="M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v1.99h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"
+              />
+            </svg>
+          </button>
+          <Transition name="fade">
+            <ul v-if="localeMenuOpen" class="locale-menu">
+              <li v-for="item in locales" :key="item.value">
+                <button
+                  class="locale-option"
+                  :class="{ active: locale === item.value }"
+                  type="button"
+                  @click="chooseLocale(item.value)"
+                >
+                  {{ item.label }}
+                </button>
+              </li>
+            </ul>
+          </Transition>
+          <div v-if="localeMenuOpen" class="locale-overlay" @click="localeMenuOpen = false" />
+        </div>
         <button
-          class="theme-toggle"
+          class="icon-btn"
           type="button"
-          :aria-label="theme === 'light' ? '切换到暗色主题' : '切换到亮色主题'"
+          :aria-label="theme === 'light' ? t('theme.toDark') : t('theme.toLight')"
           @click="toggleTheme"
         >
           <svg
@@ -122,6 +174,7 @@ body {
 .topbar-right {
   display: flex;
   align-items: center;
+  gap: 8px;
 }
 
 .brand {
@@ -152,7 +205,7 @@ body {
   color: var(--accent);
 }
 
-.theme-toggle {
+.icon-btn {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -164,13 +217,71 @@ body {
   transition: color 0.15s;
 }
 
-.theme-toggle:hover {
+.icon-btn:hover {
   color: var(--fg);
 }
 
 .theme-icon {
   width: 16px;
   height: 16px;
+}
+
+.locale {
+  position: relative;
+}
+
+.locale-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+}
+
+.locale-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 21;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  min-width: 120px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+}
+
+.locale-option {
+  display: block;
+  width: 100%;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.15s, background-color 0.15s;
+}
+
+.locale-option:hover {
+  color: var(--fg);
+  background: var(--bg);
+}
+
+.locale-option.active {
+  color: var(--accent);
+}
+
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.15s;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
 }
 
 /* 主体区域：顶部栏之下留 margin，与背景色区分层级 */

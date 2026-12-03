@@ -1,0 +1,10 @@
+{
+  "menu": {
+    "home": "首頁",
+    "problems": "題目"
+  },
+  "theme": {
+    "toDark": "切換到暗色主題",
+    "toLight": "切換到亮色主題"
+  }
+}
