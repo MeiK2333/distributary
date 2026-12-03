@@ -279,7 +279,7 @@ body {
 .page {
   max-width: 1400px;
   margin: 24px auto;
-  padding: 0 24px 24px;
+  padding: 24px;
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: 4px;
