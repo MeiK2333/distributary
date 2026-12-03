@@ -37,6 +37,8 @@
     "description": "描述",
     "inputFormat": "输入",
     "outputFormat": "输出",
+    "samples": "样例",
+    "sampleOf": "样例 #{index}",
     "hint": "提示",
     "emptyContent": "（无内容）",
     "timeLimit": "时间限制",
@@ -58,6 +60,19 @@
     "mode_special": "Special Judge",
     "style_acm": "ACM",
     "style_oi": "OI"
+  },
+  "tests": {
+    "name": "名称",
+    "inSize": "输入大小",
+    "ansSize": "答案大小",
+    "score": "分值",
+    "sample": "样例",
+    "pretest": "Pretest",
+    "verified": "已验证",
+    "actions": "操作",
+    "viewTitle": "查看数据：{name}",
+    "deleteConfirm": "确定删除该测试点吗？",
+    "deleted": "已删除"
   },
   "auth": {
     "loginTitle": "登录",

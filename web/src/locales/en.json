@@ -37,6 +37,8 @@
     "description": "Description",
     "inputFormat": "Input",
     "outputFormat": "Output",
+    "samples": "Samples",
+    "sampleOf": "Sample #{index}",
     "hint": "Hint",
     "emptyContent": "(empty)",
     "timeLimit": "Time limit",
@@ -58,6 +60,19 @@
     "mode_special": "Special Judge",
     "style_acm": "ACM",
     "style_oi": "OI"
+  },
+  "tests": {
+    "name": "Name",
+    "inSize": "Input size",
+    "ansSize": "Answer size",
+    "score": "Score",
+    "sample": "Sample",
+    "pretest": "Pretest",
+    "verified": "Verified",
+    "actions": "Actions",
+    "viewTitle": "View test: {name}",
+    "deleteConfirm": "Delete this test?",
+    "deleted": "Deleted"
   },
   "auth": {
     "loginTitle": "Sign in",

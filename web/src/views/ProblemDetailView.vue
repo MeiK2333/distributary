@@ -3,7 +3,6 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
-  NAlert,
   NButton,
   NEmpty,
   NForm,
@@ -15,20 +14,24 @@ import {
   NSpin,
   NTabPane,
   NTabs,
+  useMessage,
   type FormInst,
   type FormRules,
 } from 'naive-ui'
 import {
   getProblem,
+  listSamples,
   updateProblem,
   type DisplayFormat,
   type JudgeMode,
   type JudgeStyle,
   type ProblemDetail,
+  type SampleItem,
 } from '@/api/problems'
 import { ApiError } from '@/api/request'
 import { useAuthModalStore } from '@/stores/authModal'
 import StatementContent from '@/components/StatementContent.vue'
+import TestsPane from '@/components/TestsPane.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -36,9 +39,10 @@ const { t } = useI18n()
 const authModalStore = useAuthModalStore()
 
 const problem = ref<ProblemDetail | null>(null)
+const samples = ref<SampleItem[]>([])
 const loading = ref(false)
-const error = ref('')
 const notFound = ref(false)
+const message = useMessage()
 
 const displayId = computed(() => String(route.params.displayId ?? ''))
 
@@ -53,14 +57,15 @@ const subTabs = computed(() => {
 async function load() {
   if (!displayId.value) return
   loading.value = true
-  error.value = ''
   notFound.value = false
   try {
     problem.value = await getProblem(displayId.value)
+    samples.value = await listSamples(displayId.value)
   } catch (err) {
     problem.value = null
+    samples.value = []
     if (err instanceof ApiError && err.status === 401) {
-      error.value = t('problems.loginRequired')
+      message.error(t('problems.loginRequired'))
       authModalStore.open('login')
       return
     }
@@ -68,9 +73,19 @@ async function load() {
       notFound.value = true
       return
     }
-    error.value = err instanceof ApiError ? err.message : t('problems.errFallback')
+    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
   } finally {
     loading.value = false
+  }
+}
+
+// 重新拉取概览的 Samples（Tests 面板增删或 sample 标记变化后调用）
+async function reloadSamples() {
+  if (!problem.value) return
+  try {
+    samples.value = await listSamples(problem.value.display_id)
+  } catch {
+    // 拉取失败不打断页面，保留旧 samples
   }
 }
 
@@ -155,7 +170,6 @@ const styleOptions = computed(() =>
 )
 
 const saving = ref(false)
-const saveError = ref('')
 const saved = ref(false)
 let savedTimer: number | undefined
 
@@ -167,7 +181,6 @@ async function save() {
     return
   }
   saving.value = true
-  saveError.value = ''
   saved.value = false
   window.clearTimeout(savedTimer)
   const prevDisplayId = problem.value.display_id
@@ -184,7 +197,7 @@ async function save() {
       router.replace({ name: 'problem-detail', params: { displayId: updated.display_id } })
     }
   } catch (err) {
-    saveError.value = err instanceof ApiError ? err.message : t('problems.errFallback')
+    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
   } finally {
     saving.value = false
   }
@@ -194,11 +207,8 @@ async function save() {
 <template>
   <n-spin v-if="loading" size="large" style="display: block; margin: 48px 0" />
   <template v-else>
-    <n-alert v-if="error" type="error" :show-icon="false" style="margin-bottom: 16px">{{
-      error
-    }}</n-alert>
     <n-result
-      v-else-if="notFound"
+      v-if="notFound"
       status="404"
       :title="t('problem.notFoundTitle')"
       :description="t('problem.notFoundDesc', { id: displayId })"
@@ -244,6 +254,23 @@ async function save() {
               :format="form.format"
             />
             <p v-else class="statement-text">{{ t('problem.emptyContent') }}</p>
+
+            <template v-if="samples.length > 0">
+              <h2>{{ t('problem.samples') }}</h2>
+              <section v-for="(sample, index) in samples" :key="sample.id" class="sample">
+                <h3 class="sample-title">{{ t('problem.sampleOf', { index: index + 1 }) }}</h3>
+                <div class="sample-table">
+                  <div class="sample-cell">
+                    <div class="sample-cell-header">{{ t('problem.inputFormat') }}</div>
+                    <pre class="sample-content">{{ sample.input }}</pre>
+                  </div>
+                  <div class="sample-cell">
+                    <div class="sample-cell-header">{{ t('problem.outputFormat') }}</div>
+                    <pre class="sample-content">{{ sample.output }}</pre>
+                  </div>
+                </div>
+              </section>
+            </template>
 
             <template v-if="form.hint">
               <h2>{{ t('problem.hint') }}</h2>
@@ -311,10 +338,6 @@ async function save() {
                 <n-input v-model:value="form.hint" type="textarea" :rows="2" />
               </n-form-item>
 
-              <n-alert v-if="saveError" type="error" :show-icon="false" style="margin-bottom: 12px">
-                {{ saveError }}
-              </n-alert>
-
               <div class="editor-actions">
                 <n-button type="primary" :loading="saving" @click="save">{{
                   t('problem.save')
@@ -326,7 +349,13 @@ async function save() {
         </div>
       </n-tab-pane>
       <n-tab-pane v-for="tab in subTabs" :key="tab" :name="tab" :tab="t(`problem.tab_${tab}`)">
-        <n-empty :description="t('problem.tabPlaceholder')" style="padding: 48px 0" />
+        <TestsPane
+          v-if="tab === 'tests'"
+          :display-id="problem?.display_id ?? ''"
+          :judge-style="problem?.style ?? 'acm'"
+          @changed="reloadSamples"
+        />
+        <n-empty v-else :description="t('problem.tabPlaceholder')" style="padding: 48px 0" />
       </n-tab-pane>
     </n-tabs>
   </template>
@@ -380,6 +409,49 @@ async function save() {
   white-space: pre-wrap;
   line-height: 1.7;
   margin: 0;
+}
+
+.sample {
+  margin: 12px 0 20px;
+}
+
+.sample-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+
+.sample-table {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.sample-cell {
+  flex: 1;
+  min-width: 0;
+}
+
+.sample-cell + .sample-cell {
+  border-left: 1px solid var(--border);
+}
+
+.sample-cell-header {
+  padding: 8px 12px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.sample-content {
+  margin: 0;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-all;
 }
 
 .form-grid {

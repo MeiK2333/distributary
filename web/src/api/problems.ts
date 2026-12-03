@@ -60,3 +60,68 @@ export function updateProblem(displayId: string, payload: ProblemUpdate): Promis
 export function listProblems(page: number, pageSize: number): Promise<ProblemPage> {
   return request<ProblemPage>(`/api/problems?page=${page}&page_size=${pageSize}`)
 }
+
+export interface TestItem {
+  id: number
+  name: string
+  in_size: number
+  ans_size: number
+  score: number
+  verified: boolean
+  pretest: boolean
+  sample: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface TestPage {
+  items: TestItem[]
+  total: number
+  page: number
+  page_size: number
+}
+
+export function listTests(displayId: string, page: number, pageSize: number): Promise<TestPage> {
+  return request<TestPage>(
+    `/api/problems/${encodeURIComponent(displayId)}/tests?page=${page}&page_size=${pageSize}`,
+  )
+}
+
+export interface SampleItem {
+  id: number
+  name: string
+  input: string
+  output: string
+}
+
+export function listSamples(displayId: string): Promise<SampleItem[]> {
+  return request<SampleItem[]>(`/api/problems/${encodeURIComponent(displayId)}/samples`)
+}
+
+export interface TestContent {
+  input: string
+  output: string
+}
+
+export function getTestContent(displayId: string, testId: number): Promise<TestContent> {
+  return request<TestContent>(
+    `/api/problems/${encodeURIComponent(displayId)}/tests/${testId}/content`,
+  )
+}
+
+export function deleteTest(displayId: string, testId: number): Promise<void> {
+  return request<void>(`/api/problems/${encodeURIComponent(displayId)}/tests/${testId}`, {
+    method: 'DELETE',
+  })
+}
+
+export function updateTest(
+  displayId: string,
+  testId: number,
+  payload: { sample?: boolean; pretest?: boolean },
+): Promise<TestItem> {
+  return request<TestItem>(`/api/problems/${encodeURIComponent(displayId)}/tests/${testId}`, {
+    method: 'PATCH',
+    body: payload,
+  })
+}
