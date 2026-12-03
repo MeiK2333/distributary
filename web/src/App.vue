@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, watchEffect } from 'vue'
+import { computed, h, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
@@ -9,6 +9,7 @@ import {
   NDropdown,
   NModal,
   NMenu,
+  NA,
   type MenuOption,
   darkTheme,
   zhCN,
@@ -89,6 +90,20 @@ const menuOptions = computed<MenuOption[]>(() => [
   { label: t('menu.problems'), key: '/problems' },
 ])
 
+// 菜单项标签渲染为 NA 链接：保留 href 供中键 / 新标签打开；
+// 左键 preventDefault，由 NMenu 的 update:value 走路由跳转
+function renderLabel(option: MenuOption) {
+  return h(
+    NA,
+    {
+      href: String(option.key),
+      style: 'text-decoration: none',
+      onClick: (e: MouseEvent) => e.preventDefault(),
+    },
+    () => option.label as string,
+  )
+}
+
 const activeMenu = computed(() => {
   if (route.path === '/') return '/'
   if (route.path.startsWith('/problems')) return '/problems'
@@ -110,6 +125,7 @@ function onMenuSelect(key: string) {
               mode="horizontal"
               :options="menuOptions"
               :value="activeMenu"
+              :render-label="renderLabel"
               @update:value="onMenuSelect"
             />
           </div>
