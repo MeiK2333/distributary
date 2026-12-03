@@ -20,6 +20,28 @@
     "loginRequired": "請先登入後查看題目",
     "errFallback": "請求失敗，請稍後重試"
   },
+  "problem": {
+    "notFoundTitle": "題目不存在",
+    "notFoundDesc": "找不到編號為 {id} 的題目",
+    "backToList": "返回題目列表",
+    "copy": "複製題面",
+    "copied": "已複製",
+    "description": "描述",
+    "inputFormat": "輸入",
+    "outputFormat": "輸出",
+    "hint": "提示",
+    "emptyContent": "（無內容）",
+    "timeLimit": "時間限制",
+    "timeLimitValue": "{ms} ms",
+    "memoryLimit": "記憶體限制",
+    "memoryLimitValue": "{mib} MiB",
+    "judgeMode": "判定方式",
+    "judgeStyle": "評測類型",
+    "mode_standard": "標準",
+    "mode_special": "特判",
+    "style_acm": "ACM",
+    "style_oi": "OI"
+  },
   "auth": {
     "loginTitle": "登入",
     "registerTitle": "註冊",
