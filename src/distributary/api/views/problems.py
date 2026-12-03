@@ -17,6 +17,17 @@ from distributary.core.schemas import (
 router = APIRouter(prefix="/problems", tags=["problems"])
 
 
+def _display_id_exists(db: Session, user: User, display_id: str) -> bool:
+    return (
+        db.scalar(
+            select(Problem).where(
+                Problem.user_id == user.id, Problem.display_id == display_id
+            )
+        )
+        is not None
+    )
+
+
 def _get_problem_or_404(db: Session, user: User, display_id: str) -> Problem:
     problem = db.scalar(
         select(Problem).where(
@@ -34,14 +45,7 @@ def create_problem(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> Problem:
-    if (
-        db.scalar(
-            select(Problem).where(
-                Problem.user_id == user.id, Problem.display_id == payload.display_id
-            )
-        )
-        is not None
-    ):
+    if _display_id_exists(db, user, payload.display_id):
         raise HTTPException(
             status.HTTP_409_CONFLICT, detail="display_id already exists"
         )
@@ -87,6 +91,15 @@ def update_problem(
     db: Annotated[Session, Depends(get_db)],
 ) -> Problem:
     problem = _get_problem_or_404(db, user, display_id)
+    new_display_id = payload.display_id
+    if (
+        new_display_id is not None
+        and new_display_id != display_id
+        and _display_id_exists(db, user, new_display_id)
+    ):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, detail="display_id already exists"
+        )
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(problem, field, value)
     db.commit()

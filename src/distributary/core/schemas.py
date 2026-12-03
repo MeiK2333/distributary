@@ -37,6 +37,9 @@ class ProblemPage(BaseModel):
 
 
 class ProblemUpdate(BaseModel):
+    display_id: str | None = Field(
+        default=None, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$"
+    )
     title: str | None = Field(default=None, max_length=128)
     description: str | None = None
     time_limit: int | None = Field(default=None, gt=0, description="毫秒")
