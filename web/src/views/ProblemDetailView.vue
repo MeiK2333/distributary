@@ -86,6 +86,10 @@ function renderTabLabel(tab: string) {
   ])
 }
 
+// 间距放在 pane 自身而非 wrapper：animated 离场的 pane 会被绝对定位到 wrapper 顶部，
+// wrapper 若有 padding，旧内容会先上跳一段再随淡入回位
+const tabsThemeOverrides = { panePaddingMedium: '28px 0 0 0' }
+
 async function load() {
   if (!displayId.value) return
   loading.value = true
@@ -267,7 +271,14 @@ async function save() {
       </template>
     </n-result>
 
-    <n-tabs v-else-if="problem" v-model:value="activeTab" type="line" animated class="detail-tabs">
+    <n-tabs
+      v-else-if="problem"
+      v-model:value="activeTab"
+      type="line"
+      animated
+      class="detail-tabs"
+      :theme-overrides="tabsThemeOverrides"
+    >
       <n-tab-pane name="overview" :tab="t('problem.tab_overview')" display-directive="show">
         <div class="detail-layout">
           <!-- 左栏：题面展示（随右侧编辑实时更新） -->
@@ -430,11 +441,6 @@ async function save() {
 </template>
 
 <style scoped>
-/* tab 栏与 pane 内容之间留出边距 */
-.detail-tabs :deep(.n-tabs-pane-wrapper) {
-  padding-top: 16px;
-}
-
 /* tab 标签里的 OI Wiki 外链 */
 .tab-label {
   display: inline-flex;
