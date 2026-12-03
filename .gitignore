@@ -225,3 +225,4 @@ __marimo__/
 # local develop
 AGENTS.md
 PLAN.md
+scripts/after-rebuild.sh
