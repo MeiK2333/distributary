@@ -1,11 +1,13 @@
 from pathlib import Path
 from typing import Annotated
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from distributary.api.security import get_current_user
+from distributary.core.config import settings
 from distributary.core.db import get_db
 from distributary.core.models import Problem, Test, User
 from distributary.core.schemas import (
@@ -15,6 +17,7 @@ from distributary.core.schemas import (
     ProblemUpdate,
     SampleOut,
     TestContentOut,
+    TestCreate,
     TestOut,
     TestPage,
     TestUpdate,
@@ -152,6 +155,36 @@ def update_test(
     test = _get_test_or_404(db, user, display_id, test_id)
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(test, field, value)
+    db.commit()
+    return test
+
+
+@router.post(
+    "/{display_id}/tests", response_model=TestOut, status_code=status.HTTP_201_CREATED
+)
+def create_test(
+    display_id: str,
+    payload: TestCreate,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> Test:
+    problem = _get_problem_or_404(db, user, display_id)
+    base = Path(settings.testdata_dir).expanduser() / str(problem.id)
+    base.mkdir(parents=True, exist_ok=True)
+    stem = uuid4().hex
+    in_path = base / f"{stem}.in"
+    ans_path = base / f"{stem}.ans"
+    in_path.write_text(payload.input, encoding="utf-8")
+    ans_path.write_text(payload.output, encoding="utf-8")
+    test = Test(
+        name=payload.name,
+        in_path=str(in_path),
+        ans_path=str(ans_path),
+        in_size=in_path.stat().st_size,
+        ans_size=ans_path.stat().st_size,
+        problem_id=problem.id,
+    )
+    db.add(test)
     db.commit()
     return test
 

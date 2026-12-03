@@ -95,6 +95,12 @@ class TestPage(BaseModel):
     page_size: int
 
 
+class TestCreate(BaseModel):
+    name: str = Field(max_length=128)
+    input: str = ""
+    output: str = ""
+
+
 class TestUpdate(BaseModel):
     sample: bool | None = None
     pretest: bool | None = None

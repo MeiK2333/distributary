@@ -73,7 +73,16 @@
     "viewTitle": "查看資料：{name}",
     "deleteConfirm": "確定刪除該測試點嗎？",
     "deleted": "已刪除",
-    "copied": "已複製"
+    "copied": "已複製",
+    "add": "新增",
+    "addWebEdit": "網頁編輯",
+    "addUpload": "檔案上傳",
+    "addGenerator": "Generator",
+    "uploadTodo": "檔案上傳暫未實現",
+    "nameRequired": "請輸入測試點名稱",
+    "created": "已建立",
+    "create": "建立",
+    "cancel": "取消"
   },
   "auth": {
     "loginTitle": "登入",

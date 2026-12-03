@@ -73,7 +73,16 @@
     "viewTitle": "View test: {name}",
     "deleteConfirm": "Delete this test?",
     "deleted": "Deleted",
-    "copied": "Copied"
+    "copied": "Copied",
+    "add": "Add",
+    "addWebEdit": "Web editor",
+    "addUpload": "File upload",
+    "addGenerator": "Generator",
+    "uploadTodo": "File upload is not implemented yet",
+    "nameRequired": "Test name is required",
+    "created": "Created",
+    "create": "Create",
+    "cancel": "Cancel"
   },
   "auth": {
     "loginTitle": "Sign in",

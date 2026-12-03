@@ -115,6 +115,16 @@ export function deleteTest(displayId: string, testId: number): Promise<void> {
   })
 }
 
+export function createTest(
+  displayId: string,
+  payload: { name: string; input?: string; output?: string },
+): Promise<TestItem> {
+  return request<TestItem>(`/api/problems/${encodeURIComponent(displayId)}/tests`, {
+    method: 'POST',
+    body: payload,
+  })
+}
+
 export function updateTest(
   displayId: string,
   testId: number,

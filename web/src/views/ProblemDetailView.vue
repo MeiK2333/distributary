@@ -43,6 +43,7 @@ const problem = ref<ProblemDetail | null>(null)
 const samples = ref<SampleItem[]>([])
 const loading = ref(false)
 const notFound = ref(false)
+const activeTab = ref('overview')
 const message = useMessage()
 
 const displayId = computed(() => String(route.params.displayId ?? ''))
@@ -221,7 +222,7 @@ async function save() {
       </template>
     </n-result>
 
-    <n-tabs v-else-if="problem" type="line" animated class="detail-tabs">
+    <n-tabs v-else-if="problem" v-model:value="activeTab" type="line" animated class="detail-tabs">
       <n-tab-pane name="overview" :tab="t('problem.tab_overview')" display-directive="show">
         <div class="detail-layout">
           <!-- 左栏：题面展示（随右侧编辑实时更新） -->
@@ -361,6 +362,7 @@ async function save() {
           :display-id="problem?.display_id ?? ''"
           :judge-style="problem?.style ?? 'acm'"
           @changed="reloadSamples"
+          @goto="activeTab = $event"
         />
         <n-empty v-else :description="t('problem.tabPlaceholder')" style="padding: 48px 0" />
       </n-tab-pane>

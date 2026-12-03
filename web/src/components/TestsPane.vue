@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { computed, h, ref, watch } from 'vue'
+import { computed, h, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   NButton,
   NDataTable,
+  NForm,
+  NFormItem,
+  NInput,
   NModal,
   NPopconfirm,
+  NPopselect,
   NSpin,
   NSwitch,
   NTag,
@@ -15,6 +19,7 @@ import {
 } from 'naive-ui'
 import {
   listTests,
+  createTest,
   deleteTest,
   getTestContent,
   updateTest,
@@ -26,7 +31,7 @@ import { useAuthModalStore } from '@/stores/authModal'
 import CopyButton from '@/components/CopyButton.vue'
 
 const props = defineProps<{ displayId: string; judgeStyle: 'acm' | 'oi' }>()
-const emit = defineEmits<{ changed: [] }>()
+const emit = defineEmits<{ changed: []; goto: [tab: string] }>()
 
 const { t } = useI18n()
 const message = useMessage()
@@ -193,6 +198,55 @@ function actionsCell(row: TestItem) {
   ])
 }
 
+// ---- 新增测试点 ----
+
+const addOptions = computed(() => [
+  { label: t('tests.addWebEdit'), value: 'web' },
+  { label: t('tests.addUpload'), value: 'upload' },
+  { label: t('tests.addGenerator'), value: 'generator' },
+])
+
+function onAddSelect(key: string | number) {
+  if (key === 'web') {
+    openCreate()
+  } else if (key === 'upload') {
+    // zip 上传尚未实现
+    message.info(t('tests.uploadTodo'))
+  } else if (key === 'generator') {
+    emit('goto', 'generator')
+  }
+}
+
+// 网页编辑弹窗
+const showCreate = ref(false)
+const creating = ref(false)
+const createForm = reactive({ name: '', input: '', output: '' })
+
+function openCreate() {
+  createForm.name = ''
+  createForm.input = ''
+  createForm.output = ''
+  showCreate.value = true
+}
+
+async function submitCreate() {
+  if (!createForm.name.trim()) {
+    message.error(t('tests.nameRequired'))
+    return
+  }
+  creating.value = true
+  try {
+    await createTest(props.displayId, { ...createForm })
+    message.success(t('tests.created'))
+    showCreate.value = false
+    await load()
+  } catch (err) {
+    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+  } finally {
+    creating.value = false
+  }
+}
+
 const columns = computed<DataTableColumns<TestItem>>(() => {
   const cols: DataTableColumns<TestItem> = [
     { title: t('tests.name'), key: 'name', width: 160, ellipsis: { tooltip: true } },
@@ -264,6 +318,11 @@ const pagination = computed<PaginationProps>(() => ({
 </script>
 
 <template>
+  <div class="toolbar">
+    <n-popselect :options="addOptions" trigger="click" @update:value="onAddSelect">
+      <n-button type="primary" size="small">{{ t('tests.add') }}</n-button>
+    </n-popselect>
+  </div>
   <n-data-table
     :columns="columns"
     :data="items"
@@ -271,6 +330,30 @@ const pagination = computed<PaginationProps>(() => ({
     :pagination="pagination"
     remote
   />
+  <n-modal
+    v-model:show="showCreate"
+    preset="card"
+    style="width: 640px"
+    :title="t('tests.addWebEdit')"
+  >
+    <n-form label-placement="top">
+      <n-form-item :label="t('tests.name')" required>
+        <n-input v-model:value="createForm.name" :maxlength="128" />
+      </n-form-item>
+      <n-form-item :label="t('problem.inputFormat')">
+        <n-input v-model:value="createForm.input" type="textarea" :rows="8" />
+      </n-form-item>
+      <n-form-item :label="t('problem.outputFormat')">
+        <n-input v-model:value="createForm.output" type="textarea" :rows="8" />
+      </n-form-item>
+    </n-form>
+    <div class="create-actions">
+      <n-button @click="showCreate = false">{{ t('tests.cancel') }}</n-button>
+      <n-button type="primary" :loading="creating" @click="submitCreate">
+        {{ t('tests.create') }}
+      </n-button>
+    </div>
+  </n-modal>
   <n-modal
     :show="viewBox !== null"
     preset="card"
@@ -299,6 +382,18 @@ const pagination = computed<PaginationProps>(() => ({
 </template>
 
 <style scoped>
+.toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+
+.create-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .row-actions {
   display: flex;
   gap: 4px;

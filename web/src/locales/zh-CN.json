@@ -73,7 +73,16 @@
     "viewTitle": "查看数据：{name}",
     "deleteConfirm": "确定删除该测试点吗？",
     "deleted": "已删除",
-    "copied": "已复制"
+    "copied": "已复制",
+    "add": "新增",
+    "addWebEdit": "网页编辑",
+    "addUpload": "文件上传",
+    "addGenerator": "Generator",
+    "uploadTodo": "文件上传暂未实现",
+    "nameRequired": "请输入测试点名称",
+    "created": "已创建",
+    "create": "创建",
+    "cancel": "取消"
   },
   "auth": {
     "loginTitle": "登录",
