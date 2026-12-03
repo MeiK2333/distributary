@@ -1,13 +1,18 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from distributary.api.security import get_current_user
 from distributary.core.db import get_db
 from distributary.core.models import Problem, User
-from distributary.core.schemas import ProblemCreate, ProblemOut, ProblemUpdate
+from distributary.core.schemas import (
+    ProblemCreate,
+    ProblemOut,
+    ProblemPage,
+    ProblemUpdate,
+)
 
 router = APIRouter(prefix="/problems", tags=["problems"])
 
@@ -46,16 +51,23 @@ def create_problem(
     return problem
 
 
-@router.get("", response_model=list[ProblemOut])
+@router.get("", response_model=ProblemPage)
 def list_problems(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
-) -> list[Problem]:
-    return list(
-        db.scalars(
-            select(Problem).where(Problem.user_id == user.id).order_by(Problem.id)
-        )
-    )
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> ProblemPage:
+    condition = Problem.user_id == user.id
+    total = db.scalar(select(func.count()).select_from(Problem).where(condition)) or 0
+    items = db.scalars(
+        select(Problem)
+        .where(condition)
+        .order_by(Problem.id)
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+    return ProblemPage(items=items, total=total, page=page, page_size=page_size)
 
 
 @router.get("/{display_id}", response_model=ProblemOut)

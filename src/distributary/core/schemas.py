@@ -22,6 +22,20 @@ class ProblemCreate(BaseModel):
     style: JudgeStyle = "acm"
 
 
+class ProblemBrief(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    display_id: str
+    title: str
+
+
+class ProblemPage(BaseModel):
+    items: list[ProblemBrief]
+    total: int
+    page: int
+    page_size: int
+
+
 class ProblemUpdate(BaseModel):
     title: str | None = Field(default=None, max_length=128)
     description: str | None = None
