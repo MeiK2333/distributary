@@ -385,11 +385,13 @@ async function save() {
           </section>
         </div>
       </n-tab-pane>
+      <!-- show:lazy：访问过的 pane 保持挂载，切回不重建；animated 量到的也是已加载内容的高度 -->
       <n-tab-pane
         v-for="tab in subTabs"
         :key="tab"
         :name="tab"
         :tab="renderTabLabel(tab)"
+        display-directive="show:lazy"
       >
         <TestsPane
           v-if="tab === 'tests'"
