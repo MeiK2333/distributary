@@ -221,7 +221,7 @@ async function save() {
       </template>
     </n-result>
 
-    <n-tabs v-else-if="problem" type="line" animated>
+    <n-tabs v-else-if="problem" type="line" animated class="detail-tabs">
       <n-tab-pane name="overview" :tab="t('problem.tab_overview')" display-directive="show">
         <div class="detail-layout">
           <!-- 左栏：题面展示（随右侧编辑实时更新） -->
@@ -369,6 +369,11 @@ async function save() {
 </template>
 
 <style scoped>
+/* tab 栏与 pane 内容之间留出边距 */
+.detail-tabs :deep(.n-tabs-pane-wrapper) {
+  padding-top: 16px;
+}
+
 .detail-layout {
   display: flex;
   align-items: flex-start;
