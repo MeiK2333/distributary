@@ -21,6 +21,14 @@
     "errFallback": "請求失敗，請稍後重試"
   },
   "problem": {
+    "tab_overview": "概覽",
+    "tab_tests": "Tests",
+    "tab_generator": "Generator",
+    "tab_validator": "Validator",
+    "tab_solver": "Solver",
+    "tab_checker": "Checker",
+    "tab_attachments": "附件",
+    "tabPlaceholder": "該部分即將上線",
     "notFoundTitle": "題目不存在",
     "notFoundDesc": "找不到編號為 {id} 的題目",
     "backToList": "返回題目列表",

@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import {
   NAlert,
   NButton,
+  NEmpty,
   NForm,
   NFormItem,
   NInput,
@@ -12,6 +13,8 @@ import {
   NResult,
   NSelect,
   NSpin,
+  NTabPane,
+  NTabs,
   type FormInst,
   type FormRules,
 } from 'naive-ui'
@@ -38,6 +41,9 @@ const error = ref('')
 const notFound = ref(false)
 
 const displayId = computed(() => String(route.params.displayId ?? ''))
+
+// 概览之外的 Tabs；Generator / Validator / Solver / Checker 为专有名词，不翻译
+const subTabs = ['tests', 'generator', 'validator', 'solver', 'checker', 'attachments'] as const
 
 async function load() {
   if (!displayId.value) return
@@ -199,118 +205,125 @@ async function save() {
       </template>
     </n-result>
 
-    <div v-else-if="problem" class="detail-layout">
-      <!-- 左栏：题面展示（随右侧编辑实时更新） -->
-      <section class="statement">
-        <h1 class="statement-title">{{ form.title || t('problem.emptyContent') }}</h1>
-        <p class="statement-limits">
-          <span>{{ t('problem.timeLimitValue', { ms: form.time_limit }) }}</span>
-          <span>{{ t('problem.memoryLimitValue', { mib: form.memory_limit }) }}</span>
-        </p>
+    <n-tabs v-else-if="problem" type="line" animated>
+      <n-tab-pane name="overview" :tab="t('problem.tab_overview')" display-directive="show">
+        <div class="detail-layout">
+          <!-- 左栏：题面展示（随右侧编辑实时更新） -->
+          <section class="statement">
+            <h1 class="statement-title">{{ form.title || t('problem.emptyContent') }}</h1>
+            <p class="statement-limits">
+              <span>{{ t('problem.timeLimitValue', { ms: form.time_limit }) }}</span>
+              <span>{{ t('problem.memoryLimitValue', { mib: form.memory_limit }) }}</span>
+            </p>
 
-        <h2>{{ t('problem.description') }}</h2>
-        <StatementContent
-          v-if="form.description"
-          :content="form.description"
-          :format="form.format"
-        />
-        <p v-else class="statement-text">{{ t('problem.emptyContent') }}</p>
+            <h2>{{ t('problem.description') }}</h2>
+            <StatementContent
+              v-if="form.description"
+              :content="form.description"
+              :format="form.format"
+            />
+            <p v-else class="statement-text">{{ t('problem.emptyContent') }}</p>
 
-        <h2>{{ t('problem.inputFormat') }}</h2>
-        <StatementContent
-          v-if="form.input_description"
-          :content="form.input_description"
-          :format="form.format"
-        />
-        <p v-else class="statement-text">{{ t('problem.emptyContent') }}</p>
+            <h2>{{ t('problem.inputFormat') }}</h2>
+            <StatementContent
+              v-if="form.input_description"
+              :content="form.input_description"
+              :format="form.format"
+            />
+            <p v-else class="statement-text">{{ t('problem.emptyContent') }}</p>
 
-        <h2>{{ t('problem.outputFormat') }}</h2>
-        <StatementContent
-          v-if="form.output_description"
-          :content="form.output_description"
-          :format="form.format"
-        />
-        <p v-else class="statement-text">{{ t('problem.emptyContent') }}</p>
+            <h2>{{ t('problem.outputFormat') }}</h2>
+            <StatementContent
+              v-if="form.output_description"
+              :content="form.output_description"
+              :format="form.format"
+            />
+            <p v-else class="statement-text">{{ t('problem.emptyContent') }}</p>
 
-        <template v-if="form.hint">
-          <h2>{{ t('problem.hint') }}</h2>
-          <StatementContent :content="form.hint" :format="form.format" />
-        </template>
-      </section>
+            <template v-if="form.hint">
+              <h2>{{ t('problem.hint') }}</h2>
+              <StatementContent :content="form.hint" :format="form.format" />
+            </template>
+          </section>
 
-      <!-- 分割线 -->
-      <div class="divider" aria-hidden="true" />
+          <!-- 分割线 -->
+          <div class="divider" aria-hidden="true" />
 
-      <!-- 右栏：编辑表单 -->
-      <section class="editor">
-        <n-form ref="formRef" :model="form" :rules="rules" label-placement="top" size="small">
-          <div class="form-grid">
-            <n-form-item path="display_id" :label="t('problems.displayId')">
-              <n-input v-model:value="form.display_id" />
-            </n-form-item>
-            <n-form-item path="title" :label="t('problems.columnTitle')">
-              <n-input v-model:value="form.title" />
-            </n-form-item>
-          </div>
+          <!-- 右栏：编辑表单 -->
+          <section class="editor">
+            <n-form ref="formRef" :model="form" :rules="rules" label-placement="top" size="small">
+              <div class="form-grid">
+                <n-form-item path="display_id" :label="t('problems.displayId')">
+                  <n-input v-model:value="form.display_id" />
+                </n-form-item>
+                <n-form-item path="title" :label="t('problems.columnTitle')">
+                  <n-input v-model:value="form.title" />
+                </n-form-item>
+              </div>
 
-          <div class="form-grid form-grid-3">
-            <n-form-item :label="t('problem.timeLimit')">
-              <n-input-number
-                v-model:value="form.time_limit"
-                :min="1"
-                :step="100"
-                style="width: 100%"
-              >
-                <template #suffix>ms</template>
-              </n-input-number>
-            </n-form-item>
-            <n-form-item :label="t('problem.memoryLimit')">
-              <n-input-number
-                v-model:value="form.memory_limit"
-                :min="1"
-                :step="1024"
-                style="width: 100%"
-              >
-                <template #suffix>KiB</template>
-              </n-input-number>
-            </n-form-item>
-            <n-form-item :label="t('problem.format')">
-              <n-select v-model:value="form.format" :options="formatOptions" />
-            </n-form-item>
-            <n-form-item :label="t('problem.judgeMode')">
-              <n-select v-model:value="form.mode" :options="modeOptions" />
-            </n-form-item>
-            <n-form-item :label="t('problem.judgeStyle')">
-              <n-select v-model:value="form.style" :options="styleOptions" />
-            </n-form-item>
-          </div>
+              <div class="form-grid form-grid-3">
+                <n-form-item :label="t('problem.timeLimit')">
+                  <n-input-number
+                    v-model:value="form.time_limit"
+                    :min="1"
+                    :step="100"
+                    style="width: 100%"
+                  >
+                    <template #suffix>ms</template>
+                  </n-input-number>
+                </n-form-item>
+                <n-form-item :label="t('problem.memoryLimit')">
+                  <n-input-number
+                    v-model:value="form.memory_limit"
+                    :min="1"
+                    :step="1024"
+                    style="width: 100%"
+                  >
+                    <template #suffix>KiB</template>
+                  </n-input-number>
+                </n-form-item>
+                <n-form-item :label="t('problem.format')">
+                  <n-select v-model:value="form.format" :options="formatOptions" />
+                </n-form-item>
+                <n-form-item :label="t('problem.judgeMode')">
+                  <n-select v-model:value="form.mode" :options="modeOptions" />
+                </n-form-item>
+                <n-form-item :label="t('problem.judgeStyle')">
+                  <n-select v-model:value="form.style" :options="styleOptions" />
+                </n-form-item>
+              </div>
 
-          <n-form-item :label="t('problem.description')">
-            <n-input v-model:value="form.description" type="textarea" :rows="4" />
-          </n-form-item>
-          <n-form-item :label="t('problem.inputFormat')">
-            <n-input v-model:value="form.input_description" type="textarea" :rows="3" />
-          </n-form-item>
-          <n-form-item :label="t('problem.outputFormat')">
-            <n-input v-model:value="form.output_description" type="textarea" :rows="3" />
-          </n-form-item>
-          <n-form-item :label="t('problem.hint')">
-            <n-input v-model:value="form.hint" type="textarea" :rows="2" />
-          </n-form-item>
+              <n-form-item :label="t('problem.description')">
+                <n-input v-model:value="form.description" type="textarea" :rows="4" />
+              </n-form-item>
+              <n-form-item :label="t('problem.inputFormat')">
+                <n-input v-model:value="form.input_description" type="textarea" :rows="3" />
+              </n-form-item>
+              <n-form-item :label="t('problem.outputFormat')">
+                <n-input v-model:value="form.output_description" type="textarea" :rows="3" />
+              </n-form-item>
+              <n-form-item :label="t('problem.hint')">
+                <n-input v-model:value="form.hint" type="textarea" :rows="2" />
+              </n-form-item>
 
-          <n-alert v-if="saveError" type="error" :show-icon="false" style="margin-bottom: 12px">
-            {{ saveError }}
-          </n-alert>
+              <n-alert v-if="saveError" type="error" :show-icon="false" style="margin-bottom: 12px">
+                {{ saveError }}
+              </n-alert>
 
-          <div class="editor-actions">
-            <n-button type="primary" :loading="saving" @click="save">{{
-              t('problem.save')
-            }}</n-button>
-            <span v-if="saved" class="saved-hint">{{ t('problem.saved') }}</span>
-          </div>
-        </n-form>
-      </section>
-    </div>
+              <div class="editor-actions">
+                <n-button type="primary" :loading="saving" @click="save">{{
+                  t('problem.save')
+                }}</n-button>
+                <span v-if="saved" class="saved-hint">{{ t('problem.saved') }}</span>
+              </div>
+            </n-form>
+          </section>
+        </div>
+      </n-tab-pane>
+      <n-tab-pane v-for="tab in subTabs" :key="tab" :name="tab" :tab="t(`problem.tab_${tab}`)">
+        <n-empty :description="t('problem.tabPlaceholder')" style="padding: 48px 0" />
+      </n-tab-pane>
+    </n-tabs>
   </template>
 </template>
 

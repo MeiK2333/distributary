@@ -21,6 +21,14 @@
     "errFallback": "Request failed, please try again later"
   },
   "problem": {
+    "tab_overview": "Overview",
+    "tab_tests": "Tests",
+    "tab_generator": "Generator",
+    "tab_validator": "Validator",
+    "tab_solver": "Solver",
+    "tab_checker": "Checker",
+    "tab_attachments": "Attachments",
+    "tabPlaceholder": "This section is coming soon",
     "notFoundTitle": "Problem not found",
     "notFoundDesc": "No problem with display id {id}",
     "backToList": "Back to problems",
