@@ -12,6 +12,8 @@ import {
   NResult,
   NSelect,
   NSpin,
+  type FormInst,
+  type FormRules,
 } from 'naive-ui'
 import {
   getProblem,
@@ -106,6 +108,28 @@ watch(problem, (p) => {
   if (p) syncForm(p)
 })
 
+const formRef = ref<FormInst | null>(null)
+
+// display_id / title 必填，required 规则会自动在 label 上渲染红星
+const rules = computed<FormRules>(() => ({
+  display_id: [
+    {
+      required: true,
+      trigger: ['blur', 'input'],
+      validator: (_rule, value: string) =>
+        value.trim().length > 0 ? true : new Error(t('problem.validateDisplayId')),
+    },
+  ],
+  title: [
+    {
+      required: true,
+      trigger: ['blur', 'input'],
+      validator: (_rule, value: string) =>
+        value.trim().length > 0 ? true : new Error(t('problem.validateTitle')),
+    },
+  ],
+}))
+
 const formatOptions = computed(() =>
   (['html', 'markdown', 'plain', 'latex'] as const).map((value) => ({
     value,
@@ -126,6 +150,11 @@ let savedTimer: number | undefined
 
 async function save() {
   if (!problem.value || saving.value) return
+  try {
+    await formRef.value?.validate()
+  } catch {
+    return
+  }
   saving.value = true
   saveError.value = ''
   saved.value = false
@@ -174,9 +203,17 @@ async function save() {
       <!-- 左栏：题面展示（随右侧编辑实时更新） -->
       <section class="statement">
         <h1 class="statement-title">{{ form.title || t('problem.emptyContent') }}</h1>
+        <p class="statement-limits">
+          <span>{{ t('problem.timeLimitValue', { ms: form.time_limit }) }}</span>
+          <span>{{ t('problem.memoryLimitValue', { mib: form.memory_limit }) }}</span>
+        </p>
 
         <h2>{{ t('problem.description') }}</h2>
-        <StatementContent v-if="form.description" :content="form.description" :format="form.format" />
+        <StatementContent
+          v-if="form.description"
+          :content="form.description"
+          :format="form.format"
+        />
         <p v-else class="statement-text">{{ t('problem.emptyContent') }}</p>
 
         <h2>{{ t('problem.inputFormat') }}</h2>
@@ -206,12 +243,12 @@ async function save() {
 
       <!-- 右栏：编辑表单 -->
       <section class="editor">
-        <n-form label-placement="top" size="small">
+        <n-form ref="formRef" :model="form" :rules="rules" label-placement="top" size="small">
           <div class="form-grid">
-            <n-form-item :label="t('problems.displayId')">
+            <n-form-item path="display_id" :label="t('problems.displayId')">
               <n-input v-model:value="form.display_id" />
             </n-form-item>
-            <n-form-item :label="t('problems.columnTitle')">
+            <n-form-item path="title" :label="t('problems.columnTitle')">
               <n-input v-model:value="form.title" />
             </n-form-item>
           </div>
@@ -304,7 +341,16 @@ async function save() {
 .statement-title {
   text-align: center;
   font-size: 24px;
+  margin: 0 0 8px;
+}
+
+.statement-limits {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
   margin: 0 0 20px;
+  font-size: 13px;
+  color: var(--fg-muted);
 }
 
 .statement h2 {

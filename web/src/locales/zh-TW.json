@@ -40,6 +40,8 @@
     "format": "題面格式",
     "save": "儲存",
     "saved": "已儲存",
+    "validateDisplayId": "請輸入題目編號",
+    "validateTitle": "請輸入題目標題",
     "format_html": "HTML",
     "format_markdown": "Markdown",
     "format_plain": "純文字",

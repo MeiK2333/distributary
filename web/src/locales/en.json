@@ -40,6 +40,8 @@
     "format": "Statement format",
     "save": "Save",
     "saved": "Saved",
+    "validateDisplayId": "Display ID is required",
+    "validateTitle": "Title is required",
     "format_html": "HTML",
     "format_markdown": "Markdown",
     "format_plain": "Plain text",

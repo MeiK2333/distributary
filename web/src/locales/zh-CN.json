@@ -40,6 +40,8 @@
     "format": "题面格式",
     "save": "保存",
     "saved": "已保存",
+    "validateDisplayId": "请输入题目编号",
+    "validateTitle": "请输入题目标题",
     "format_html": "HTML",
     "format_markdown": "Markdown",
     "format_plain": "纯文本",
