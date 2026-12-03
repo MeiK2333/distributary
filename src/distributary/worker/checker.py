@@ -1,8 +1,3 @@
-"""输出比对（checker 第一版）：全等比较。
-
-special judge（出题人自定义 checker 程序）后续再设计。
-"""
-
 import re
 
 # 行尾空白 + 末尾多余换行

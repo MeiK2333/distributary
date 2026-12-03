@@ -1,10 +1,3 @@
-"""river 沙盒封装：rootfs 定位、启动前检查与 River 实例缓存。
-
-worker 进程必须运行在 delegated cgroup 中（如
-`systemd-run --user --scope -p Delegate=yes -- ...`），
-否则 `ensure_ready()` 会抛出 river 的 `CgroupNotDelegatedError`。
-"""
-
 import os
 from functools import cache
 from pathlib import Path

@@ -1,5 +1,3 @@
-"""评测结果枚举。api 与 worker 共用。"""
-
 from enum import StrEnum
 
 

@@ -1,9 +1,3 @@
-"""数据库引擎与会话。
-
-SQLAlchemy 2.0 风格（``DeclarativeBase`` + ``Mapped``）。1.0.0 前不做数据库迁移：
-改模型后直接 ``create_all`` 重建数据库即可。
-"""
-
 from collections.abc import Iterator
 from datetime import datetime
 
