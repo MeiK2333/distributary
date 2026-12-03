@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -6,12 +7,17 @@ from sqlalchemy.orm import Session
 
 from distributary.api.security import get_current_user
 from distributary.core.db import get_db
-from distributary.core.models import Problem, User
+from distributary.core.models import Problem, Test, User
 from distributary.core.schemas import (
     ProblemCreate,
     ProblemOut,
     ProblemPage,
     ProblemUpdate,
+    SampleOut,
+    TestContentOut,
+    TestOut,
+    TestPage,
+    TestUpdate,
 )
 
 router = APIRouter(prefix="/problems", tags=["problems"])
@@ -72,6 +78,108 @@ def list_problems(
         .limit(page_size)
     ).all()
     return ProblemPage(items=items, total=total, page=page, page_size=page_size)
+
+
+@router.get("/{display_id}/tests", response_model=TestPage)
+def list_tests(
+    display_id: str,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> TestPage:
+    problem = _get_problem_or_404(db, user, display_id)
+    condition = Test.problem_id == problem.id
+    total = db.scalar(select(func.count()).select_from(Test).where(condition)) or 0
+    items = db.scalars(
+        select(Test)
+        .where(condition)
+        .order_by(Test.id)
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+    return TestPage(items=items, total=total, page=page, page_size=page_size)
+
+
+def _get_test_or_404(db: Session, user: User, display_id: str, test_id: int) -> Test:
+    problem = _get_problem_or_404(db, user, display_id)
+    test = db.scalar(
+        select(Test).where(Test.problem_id == problem.id, Test.id == test_id)
+    )
+    if test is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="test not found")
+    return test
+
+
+def _read_test_file(path: str) -> str:
+    try:
+        return Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+@router.get("/{display_id}/samples", response_model=list[SampleOut])
+def list_samples(
+    display_id: str,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> list[SampleOut]:
+    problem = _get_problem_or_404(db, user, display_id)
+    samples = db.scalars(
+        select(Test)
+        .where(Test.problem_id == problem.id, Test.sample.is_(True))
+        .order_by(Test.id)
+    ).all()
+    return [
+        SampleOut(
+            id=test.id,
+            name=test.name,
+            input=_read_test_file(test.in_path),
+            output=_read_test_file(test.ans_path),
+        )
+        for test in samples
+    ]
+
+
+@router.patch("/{display_id}/tests/{test_id}", response_model=TestOut)
+def update_test(
+    display_id: str,
+    test_id: int,
+    payload: TestUpdate,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> Test:
+    test = _get_test_or_404(db, user, display_id, test_id)
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        setattr(test, field, value)
+    db.commit()
+    return test
+
+
+@router.get("/{display_id}/tests/{test_id}/content", response_model=TestContentOut)
+def get_test_content(
+    display_id: str,
+    test_id: int,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> TestContentOut:
+    test = _get_test_or_404(db, user, display_id, test_id)
+    return TestContentOut(
+        input=_read_test_file(test.in_path),
+        output=_read_test_file(test.ans_path),
+    )
+
+
+@router.delete("/{display_id}/tests/{test_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_test(
+    display_id: str,
+    test_id: int,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> None:
+    test = _get_test_or_404(db, user, display_id, test_id)
+    db.delete(test)
+    db.commit()
 
 
 @router.get("/{display_id}", response_model=ProblemOut)

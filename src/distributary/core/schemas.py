@@ -72,6 +72,46 @@ class ProblemOut(BaseModel):
     updated_at: datetime
 
 
+class TestOut(BaseModel):
+    # 不含 in_path / ans_path，路径纯属内部实现，不对外暴露
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    in_size: int
+    ans_size: int
+    score: int
+    verified: bool
+    pretest: bool
+    sample: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class TestPage(BaseModel):
+    items: list[TestOut]
+    total: int
+    page: int
+    page_size: int
+
+
+class TestUpdate(BaseModel):
+    sample: bool | None = None
+    pretest: bool | None = None
+
+
+class SampleOut(BaseModel):
+    id: int
+    name: str
+    input: str
+    output: str
+
+
+class TestContentOut(BaseModel):
+    input: str
+    output: str
+
+
 class UserCreate(BaseModel):
     username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     password: str = Field(min_length=6, max_length=128)
