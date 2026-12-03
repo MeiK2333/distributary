@@ -75,6 +75,7 @@
     "verified": "已验证",
     "actions": "操作",
     "viewTitle": "查看数据：{name}",
+    "editTitle": "编辑数据：{name}",
     "deleteConfirm": "确定删除该测试点吗？",
     "deleted": "已删除",
     "copied": "已复制",
@@ -85,7 +86,9 @@
     "uploadTodo": "文件上传暂未实现",
     "nameRequired": "请输入测试点名称",
     "created": "已创建",
+    "updated": "已保存",
     "create": "创建",
+    "save": "保存",
     "cancel": "取消"
   },
   "codeAssets": {

@@ -175,15 +175,25 @@ const trashIcon = () =>
 
 const playIcon = () => h('svg', iconProps, [h('path', { d: 'M7 4l13 8-13 8z' })])
 
+const editIcon = () =>
+  h('svg', iconProps, [
+    h('path', { d: 'M4 20h4L19 9l-4-4L4 16v4z' }),
+    h('path', { d: 'M13.5 6.5l4 4' }),
+  ])
+
 function iconButton(icon: () => ReturnType<typeof h>, onClick: () => void) {
   return h(NButton, { size: 'small', quaternary: true, circle: true, onClick }, { icon })
 }
 
 function actionsCell(row: TestItem) {
+  const buttons = [iconButton(playIcon, () => undefined)]
+  // 仅网页编辑来源的测试点支持编辑
+  if (row.source === 'manual') {
+    buttons.push(iconButton(editIcon, () => openEdit(row)))
+  }
+  buttons.push(iconButton(eyeIcon, () => openView(row)))
   return h('div', { class: 'row-actions' }, [
-    // 执行按钮，点击逻辑待实现
-    iconButton(playIcon, () => undefined),
-    iconButton(eyeIcon, () => openView(row)),
+    ...buttons,
     h(
       NPopconfirm,
       { onPositiveClick: () => remove(row) },
@@ -225,33 +235,55 @@ function onAddSelect(key: string | number) {
   }
 }
 
-// 网页编辑弹窗
-const showCreate = ref(false)
-const creating = ref(false)
-const createForm = reactive({ name: '', input: '', output: '' })
+// 网页编辑弹窗（新增 / 编辑共用）
+const showForm = ref(false)
+const editing = ref<TestItem | null>(null)
+const saving = ref(false)
+const form = reactive({ name: '', input: '', output: '' })
 
 function openCreate() {
-  createForm.name = ''
-  createForm.input = ''
-  createForm.output = ''
-  showCreate.value = true
+  editing.value = null
+  form.name = ''
+  form.input = ''
+  form.output = ''
+  showForm.value = true
 }
 
-async function submitCreate() {
-  if (!createForm.name.trim()) {
+// 编辑：先取内容回填，成功后再弹窗
+async function openEdit(row: TestItem) {
+  editing.value = row
+  try {
+    const content = await getTestContent(props.displayId, row.id)
+    form.name = row.name
+    form.input = content.input
+    form.output = content.output
+    showForm.value = true
+  } catch (err) {
+    editing.value = null
+    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+  }
+}
+
+async function submitForm() {
+  if (!form.name.trim()) {
     message.error(t('tests.nameRequired'))
     return
   }
-  creating.value = true
+  saving.value = true
   try {
-    await createTest(props.displayId, { ...createForm })
-    message.success(t('tests.created'))
-    showCreate.value = false
+    if (editing.value) {
+      await updateTest(props.displayId, editing.value.id, { ...form })
+      message.success(t('tests.updated'))
+    } else {
+      await createTest(props.displayId, { ...form })
+      message.success(t('tests.created'))
+    }
+    showForm.value = false
     await load()
   } catch (err) {
     message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
   } finally {
-    creating.value = false
+    saving.value = false
   }
 }
 
@@ -345,26 +377,26 @@ const pagination = computed<PaginationProps>(() => ({
     remote
   />
   <n-modal
-    v-model:show="showCreate"
+    v-model:show="showForm"
     preset="card"
     style="width: 640px"
-    :title="t('tests.addWebEdit')"
+    :title="editing ? t('tests.editTitle', { name: editing.name }) : t('tests.addWebEdit')"
   >
     <n-form label-placement="top">
       <n-form-item :label="t('tests.name')" required>
-        <n-input v-model:value="createForm.name" :maxlength="128" />
+        <n-input v-model:value="form.name" :maxlength="128" />
       </n-form-item>
       <n-form-item :label="t('problem.inputFormat')">
-        <n-input v-model:value="createForm.input" type="textarea" :rows="8" />
+        <n-input v-model:value="form.input" type="textarea" :rows="8" />
       </n-form-item>
       <n-form-item :label="t('problem.outputFormat')">
-        <n-input v-model:value="createForm.output" type="textarea" :rows="8" />
+        <n-input v-model:value="form.output" type="textarea" :rows="8" />
       </n-form-item>
     </n-form>
     <div class="create-actions">
-      <n-button @click="showCreate = false">{{ t('tests.cancel') }}</n-button>
-      <n-button type="primary" :loading="creating" @click="submitCreate">
-        {{ t('tests.create') }}
+      <n-button @click="showForm = false">{{ t('tests.cancel') }}</n-button>
+      <n-button type="primary" :loading="saving" @click="submitForm">
+        {{ editing ? t('tests.save') : t('tests.create') }}
       </n-button>
     </div>
   </n-modal>

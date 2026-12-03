@@ -75,6 +75,7 @@
     "verified": "已驗證",
     "actions": "操作",
     "viewTitle": "查看資料：{name}",
+    "editTitle": "編輯資料：{name}",
     "deleteConfirm": "確定刪除該測試點嗎？",
     "deleted": "已刪除",
     "copied": "已複製",
@@ -85,7 +86,9 @@
     "uploadTodo": "檔案上傳暫未實現",
     "nameRequired": "請輸入測試點名稱",
     "created": "已建立",
+    "updated": "已儲存",
     "create": "建立",
+    "save": "儲存",
     "cancel": "取消"
   },
   "codeAssets": {

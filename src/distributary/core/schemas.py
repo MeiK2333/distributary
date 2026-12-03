@@ -104,6 +104,9 @@ class TestCreate(BaseModel):
 
 
 class TestUpdate(BaseModel):
+    name: str | None = Field(default=None, max_length=128)
+    input: str | None = None
+    output: str | None = None
     sample: bool | None = None
     pretest: bool | None = None
 

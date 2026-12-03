@@ -153,7 +153,19 @@ def update_test(
     db: Annotated[Session, Depends(get_db)],
 ) -> Test:
     test = _get_test_or_404(db, user, display_id, test_id)
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    fields = payload.model_dump(exclude_unset=True)
+    # input / output 存文件而非数据库列，先落盘并同步大小
+    data = fields.pop("input", None)
+    if data is not None:
+        in_path = Path(test.in_path).expanduser()
+        in_path.write_text(data, encoding="utf-8")
+        test.in_size = in_path.stat().st_size
+    data = fields.pop("output", None)
+    if data is not None:
+        ans_path = Path(test.ans_path).expanduser()
+        ans_path.write_text(data, encoding="utf-8")
+        test.ans_size = ans_path.stat().st_size
+    for field, value in fields.items():
         setattr(test, field, value)
     db.commit()
     return test

@@ -75,6 +75,7 @@
     "verified": "Verified",
     "actions": "Actions",
     "viewTitle": "View test: {name}",
+    "editTitle": "Edit test: {name}",
     "deleteConfirm": "Delete this test?",
     "deleted": "Deleted",
     "copied": "Copied",
@@ -85,7 +86,9 @@
     "uploadTodo": "File upload is not implemented yet",
     "nameRequired": "Test name is required",
     "created": "Created",
+    "updated": "Saved",
     "create": "Create",
+    "save": "Save",
     "cancel": "Cancel"
   },
   "codeAssets": {

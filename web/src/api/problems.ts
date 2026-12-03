@@ -131,7 +131,7 @@ export function createTest(
 export function updateTest(
   displayId: string,
   testId: number,
-  payload: { sample?: boolean; pretest?: boolean },
+  payload: { name?: string; input?: string; output?: string; sample?: boolean; pretest?: boolean },
 ): Promise<TestItem> {
   return request<TestItem>(`/api/problems/${encodeURIComponent(displayId)}/tests/${testId}`, {
     method: 'PATCH',
