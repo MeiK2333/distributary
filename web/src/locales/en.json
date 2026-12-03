@@ -7,6 +7,19 @@
     "toDark": "Switch to dark theme",
     "toLight": "Switch to light theme"
   },
+  "problems": {
+    "title": "Problems",
+    "displayId": "ID",
+    "columnTitle": "Title",
+    "loading": "Loading…",
+    "empty": "No problems yet",
+    "prevPage": "Previous",
+    "nextPage": "Next",
+    "pageOf": "Page {page} / {total}",
+    "totalItems": "{total} items",
+    "loginRequired": "Please sign in to view problems",
+    "errFallback": "Request failed, please try again later"
+  },
   "auth": {
     "loginTitle": "Sign in",
     "registerTitle": "Sign up",

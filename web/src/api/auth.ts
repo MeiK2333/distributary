@@ -5,9 +5,10 @@ interface TokenOut {
 }
 
 export function login(username: string, password: string): Promise<void> {
-  return request<TokenOut>('/api/auth/login', { method: 'POST', body: { username, password } }).then(
-    (data) => setToken(data.access_token),
-  )
+  return request<TokenOut>('/api/auth/login', {
+    method: 'POST',
+    body: { username, password },
+  }).then((data) => setToken(data.access_token))
 }
 
 export function register(username: string, password: string): Promise<void> {

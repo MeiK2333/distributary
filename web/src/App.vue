@@ -1,10 +1,26 @@
 <script setup lang="ts">
-import { ref, watch, watchEffect } from 'vue'
+import { computed, ref, watch, watchEffect } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import {
+  NConfigProvider,
+  NButton,
+  NDropdown,
+  NModal,
+  darkTheme,
+  zhCN,
+  zhTW,
+  enUS,
+  dateZhCN,
+  dateZhTW,
+  dateEnUS,
+} from 'naive-ui'
 import { locales, type Locale } from './i18n'
 import { getToken, clearToken } from './api/request'
+import { useAuthModalStore } from './stores/authModal'
 import AuthForm from './components/AuthForm.vue'
+
+const authModalStore = useAuthModalStore()
 
 const route = useRoute()
 
@@ -19,10 +35,14 @@ watch(
 
 const { t, locale } = useI18n()
 
-watch(locale, (value) => {
-  localStorage.setItem('locale', value)
-  document.documentElement.lang = value
-}, { immediate: true })
+watch(
+  locale,
+  (value) => {
+    localStorage.setItem('locale', value)
+    document.documentElement.lang = value
+  },
+  { immediate: true },
+)
 
 type Theme = 'light' | 'dark'
 
@@ -35,23 +55,23 @@ watchEffect(() => {
   localStorage.setItem('theme', theme.value)
 })
 
+// Naive UI 主题跟随应用的亮 / 暗主题
+const naiveTheme = computed(() => (theme.value === 'dark' ? darkTheme : null))
+
+// Naive UI 内置文案（分页 "/page" 等）跟随应用语言
+const naiveLocales = { 'zh-CN': zhCN, 'zh-TW': zhTW, en: enUS } as const
+const naiveDates = { 'zh-CN': dateZhCN, 'zh-TW': dateZhTW, en: dateEnUS } as const
+const naiveLocale = computed(() => naiveLocales[locale.value as Locale])
+const naiveDateLocale = computed(() => naiveDates[locale.value as Locale])
+
 function toggleTheme() {
   theme.value = theme.value === 'light' ? 'dark' : 'light'
 }
 
-const localeMenuOpen = ref(false)
+const localeOptions = locales.map((item) => ({ label: item.label, key: item.value }))
 
-function chooseLocale(value: Locale) {
-  locale.value = value
-  localeMenuOpen.value = false
-}
-
-// 登录 / 注册模态框：null 表示关闭
-const authModal = ref<'login' | 'register' | null>(null)
-
-function onAuthSuccess() {
-  authModal.value = null
-  loggedIn.value = true
+function chooseLocale(key: string | number) {
+  locale.value = key as Locale
 }
 
 function logout() {
@@ -61,113 +81,114 @@ function logout() {
 </script>
 
 <template>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="topbar-left">
-        <RouterLink class="brand" to="/">Distributary</RouterLink>
-        <nav class="nav">
-          <RouterLink class="nav-link" to="/">{{ t('menu.home') }}</RouterLink>
-          <RouterLink class="nav-link" to="/problems">{{ t('menu.problems') }}</RouterLink>
-        </nav>
-      </div>
-      <div class="topbar-right">
-        <div class="locale">
-          <button
-            class="icon-btn"
-            type="button"
-            aria-label="Language"
-            @click="localeMenuOpen = !localeMenuOpen"
-          >
-            <svg
-              class="theme-icon"
-              aria-hidden="true"
-              focusable="false"
-              viewBox="0 0 24 24"
-              fill="currentColor"
-            >
-              <path d="M0 0h24v24H0z" fill="none" />
-              <path
-                d="M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v1.99h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"
-              />
-            </svg>
-          </button>
-          <Transition name="fade">
-            <ul v-if="localeMenuOpen" class="locale-menu">
-              <li v-for="item in locales" :key="item.value">
-                <button
-                  class="locale-option"
-                  :class="{ active: locale === item.value }"
-                  type="button"
-                  @click="chooseLocale(item.value)"
-                >
-                  {{ item.label }}
-                </button>
-              </li>
-            </ul>
-          </Transition>
-          <div v-if="localeMenuOpen" class="locale-overlay" @click="localeMenuOpen = false" />
+  <n-config-provider :theme="naiveTheme" :locale="naiveLocale" :date-locale="naiveDateLocale">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="topbar-left">
+          <RouterLink class="brand" to="/">Distributary</RouterLink>
+          <nav class="nav">
+            <RouterLink class="nav-link" to="/">{{ t('menu.home') }}</RouterLink>
+            <RouterLink class="nav-link" to="/problems">{{ t('menu.problems') }}</RouterLink>
+          </nav>
         </div>
-        <button
-          class="icon-btn"
-          type="button"
-          :aria-label="theme === 'light' ? t('theme.toDark') : t('theme.toLight')"
-          @click="toggleTheme"
-        >
-          <svg
-            v-if="theme === 'light'"
-            class="theme-icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
+        <div class="topbar-right">
+          <n-dropdown
+            trigger="click"
+            :options="localeOptions"
+            :value="locale"
+            @select="chooseLocale"
           >
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-          </svg>
-          <svg
-            v-else
-            class="theme-icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
+            <n-button quaternary circle aria-label="Language">
+              <template #icon>
+                <svg
+                  class="theme-icon"
+                  aria-hidden="true"
+                  focusable="false"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                >
+                  <path d="M0 0h24v24H0z" fill="none" />
+                  <path
+                    d="M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v1.99h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"
+                  />
+                </svg>
+              </template>
+            </n-button>
+          </n-dropdown>
+          <n-button
+            quaternary
+            circle
+            :aria-label="theme === 'light' ? t('theme.toDark') : t('theme.toLight')"
+            @click="toggleTheme"
           >
-            <circle cx="12" cy="12" r="4" />
-            <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
-          </svg>
-        </button>
-        <template v-if="!loggedIn">
-          <button class="text-btn" type="button" @click="authModal = 'login'">
-            {{ t('auth.loginTitle') }}
-          </button>
-          <button class="text-btn primary" type="button" @click="authModal = 'register'">
-            {{ t('auth.registerTitle') }}
-          </button>
-        </template>
-        <button v-else class="text-btn" type="button" @click="logout">
-          {{ t('auth.logout') }}
-        </button>
+            <template #icon>
+              <svg
+                v-if="theme === 'light'"
+                class="theme-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+              <svg
+                v-else
+                class="theme-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <circle cx="12" cy="12" r="4" />
+                <path
+                  d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"
+                />
+              </svg>
+            </template>
+          </n-button>
+          <template v-if="!loggedIn">
+            <n-button quaternary @click="authModalStore.open('login')">
+              {{ t('auth.loginTitle') }}
+            </n-button>
+            <n-button type="primary" @click="authModalStore.open('register')">
+              {{ t('auth.registerTitle') }}
+            </n-button>
+          </template>
+          <n-button v-else quaternary @click="logout">
+            {{ t('auth.logout') }}
+          </n-button>
+        </div>
       </div>
-    </div>
-  </header>
+    </header>
 
-  <Teleport to="body">
-    <div v-if="authModal" class="modal-overlay" @click.self="authModal = null">
-      <div class="modal" role="dialog" aria-modal="true">
-        <button class="modal-close" type="button" aria-label="Close" @click="authModal = null">
-          ✕
-        </button>
-        <AuthForm :mode="authModal" @success="onAuthSuccess" @switch-mode="authModal = $event" />
-      </div>
-    </div>
-  </Teleport>
+    <n-modal
+      :show="authModalStore.modal !== null"
+      preset="card"
+      style="width: 380px"
+      :title="t(`auth.${authModalStore.modal === 'register' ? 'register' : 'login'}Title`)"
+      @update:show="authModalStore.close()"
+    >
+      <AuthForm
+        :mode="authModalStore.modal === 'register' ? 'register' : 'login'"
+        @success="
+          () => {
+            authModalStore.close()
+            loggedIn = true
+          }
+        "
+        @switch-mode="authModalStore.open($event)"
+      />
+    </n-modal>
 
-  <main class="page">
-    <RouterView />
-  </main>
+    <main class="page">
+      <RouterView />
+    </main>
+  </n-config-provider>
 </template>
 
 <style>
@@ -254,151 +275,9 @@ body {
   color: var(--accent);
 }
 
-.icon-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: none;
-  background: transparent;
-  color: var(--fg-muted);
-  padding: 6px;
-  cursor: pointer;
-  transition: color 0.15s;
-}
-
-.icon-btn:hover {
-  color: var(--fg);
-}
-
 .theme-icon {
   width: 16px;
   height: 16px;
-}
-
-.locale {
-  position: relative;
-}
-
-.locale-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-}
-
-.locale-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 21;
-  margin: 0;
-  padding: 4px;
-  list-style: none;
-  min-width: 120px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
-}
-
-.locale-option {
-  display: block;
-  width: 100%;
-  padding: 6px 12px;
-  border: none;
-  border-radius: 3px;
-  background: transparent;
-  color: var(--fg-muted);
-  font-size: 14px;
-  text-align: left;
-  cursor: pointer;
-  transition: color 0.15s, background-color 0.15s;
-}
-
-.locale-option:hover {
-  color: var(--fg);
-  background: var(--bg);
-}
-
-.locale-option.active {
-  color: var(--accent);
-}
-
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.15s;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-
-.text-btn {
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: transparent;
-  color: var(--fg-muted);
-  font-size: 13px;
-  cursor: pointer;
-  transition: color 0.15s, border-color 0.15s;
-}
-
-.text-btn:hover {
-  color: var(--fg);
-  border-color: var(--fg-muted);
-}
-
-.text-btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
-
-.text-btn.primary:hover {
-  opacity: 0.9;
-}
-
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding-top: 15vh;
-  background: rgb(0 0 0 / 40%);
-}
-
-.modal {
-  position: relative;
-  width: 380px;
-  max-width: calc(100vw - 32px);
-  padding: 28px 24px 20px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  box-shadow: 0 12px 32px rgb(0 0 0 / 24%);
-  box-sizing: border-box;
-}
-
-.modal-close {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  border: none;
-  background: transparent;
-  color: var(--fg-muted);
-  font-size: 14px;
-  line-height: 1;
-  padding: 4px;
-  cursor: pointer;
-  transition: color 0.15s;
-}
-
-.modal-close:hover {
-  color: var(--fg);
 }
 
 /* 主体区域：顶部栏之下留 margin，与背景色区分层级 */

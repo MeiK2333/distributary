@@ -7,6 +7,19 @@
     "toDark": "切換到暗色主題",
     "toLight": "切換到亮色主題"
   },
+  "problems": {
+    "title": "題目列表",
+    "displayId": "編號",
+    "columnTitle": "標題",
+    "loading": "載入中…",
+    "empty": "暫無題目",
+    "prevPage": "上一頁",
+    "nextPage": "下一頁",
+    "pageOf": "第 {page} / {total} 頁",
+    "totalItems": "共 {total} 條",
+    "loginRequired": "請先登入後查看題目",
+    "errFallback": "請求失敗，請稍後重試"
+  },
   "auth": {
     "loginTitle": "登入",
     "registerTitle": "註冊",

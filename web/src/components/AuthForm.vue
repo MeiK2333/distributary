@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { NButton, NForm, NFormItem, NInput } from 'naive-ui'
 import { login, register } from '@/api/auth'
 import { ApiError } from '@/api/request'
 
@@ -34,7 +35,8 @@ async function submit() {
   } catch (e) {
     if (e instanceof ApiError) {
       // 后端错误体形如 {detail: "..."}，取 detail 映射本地化文案
-      const detail = typeof e.data === 'string' ? e.data : (e.data as { detail?: string } | null)?.detail
+      const detail =
+        typeof e.data === 'string' ? e.data : (e.data as { detail?: string } | null)?.detail
       error.value = t(errorKeys[detail ?? ''] ?? 'auth.errFallback')
     } else {
       error.value = t('auth.errFallback')
@@ -46,85 +48,46 @@ async function submit() {
 </script>
 
 <template>
-  <form class="auth-form" @submit.prevent="submit">
-    <h1 class="title">{{ t(`auth.${mode}Title`) }}</h1>
-    <label class="field">
-      <span class="label">{{ t('auth.username') }}</span>
-      <input
-        v-model="username"
-        type="text"
-        required
-        minlength="3"
-        maxlength="64"
-        pattern="[A-Za-z0-9_-]+"
-        :title="t('auth.usernameHint')"
+  <n-form class="auth-form" :show-label="false" @submit.prevent="submit">
+    <n-form-item :show-feedback="false">
+      <n-input
+        v-model:value="username"
+        :placeholder="t('auth.username')"
+        :maxlength="64"
         autocomplete="username"
+        :input-props="{ autocomplete: 'username' }"
       />
-    </label>
-    <label class="field">
-      <span class="label">{{ t('auth.password') }}</span>
-      <input
-        v-model="password"
+    </n-form-item>
+    <n-form-item :show-feedback="false">
+      <n-input
+        v-model:value="password"
         type="password"
-        required
-        minlength="6"
-        maxlength="128"
-        :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
+        show-password-on="click"
+        :placeholder="t('auth.password')"
+        :maxlength="128"
+        :input-props="{ autocomplete: mode === 'login' ? 'current-password' : 'new-password' }"
       />
-    </label>
+    </n-form-item>
     <p v-if="error" class="error">{{ error }}</p>
-    <button class="submit" type="submit" :disabled="submitting">
+    <n-button attr-type="submit" type="primary" block :loading="submitting" :disabled="submitting">
       {{ t(`auth.${mode}Submit`) }}
-    </button>
-    <button
-      class="switch"
-      type="button"
+    </n-button>
+    <n-button
+      quaternary
+      block
+      size="small"
       @click="emit('switchMode', mode === 'login' ? 'register' : 'login')"
     >
       {{ t(mode === 'login' ? 'auth.toRegister' : 'auth.toLogin') }}
-    </button>
-  </form>
+    </n-button>
+  </n-form>
 </template>
 
 <style scoped>
 .auth-form {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  max-width: 360px;
-  margin: 0 auto;
-}
-
-.title {
-  margin: 0;
-  font-size: 18px;
-  text-align: center;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.label {
-  font-size: 14px;
-  color: var(--fg-muted);
-}
-
-input {
-  height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--bg-elevated);
-  color: var(--fg);
-  font-size: 14px;
-}
-
-input:focus {
-  outline: none;
-  border-color: var(--accent);
+  gap: 12px;
 }
 
 .error {
@@ -135,36 +98,5 @@ input:focus {
 
 :root[data-theme='dark'] .error {
   color: #ff6369;
-}
-
-.submit {
-  height: 36px;
-  border: none;
-  border-radius: 4px;
-  background: var(--accent);
-  color: #fff;
-  font-size: 14px;
-  cursor: pointer;
-  transition: opacity 0.15s;
-}
-
-.submit:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.switch {
-  border: none;
-  background: transparent;
-  padding: 0;
-  font-size: 13px;
-  color: var(--fg-muted);
-  text-align: center;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.switch:hover {
-  color: var(--accent);
 }
 </style>

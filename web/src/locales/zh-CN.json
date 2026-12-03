@@ -7,6 +7,19 @@
     "toDark": "切换到暗色主题",
     "toLight": "切换到亮色主题"
   },
+  "problems": {
+    "title": "题目列表",
+    "displayId": "编号",
+    "columnTitle": "标题",
+    "loading": "加载中…",
+    "empty": "暂无题目",
+    "prevPage": "上一页",
+    "nextPage": "下一页",
+    "pageOf": "第 {page} / {total} 页",
+    "totalItems": "共 {total} 条",
+    "loginRequired": "请先登录后查看题目",
+    "errFallback": "请求失败，请稍后重试"
+  },
   "auth": {
     "loginTitle": "登录",
     "registerTitle": "注册",
