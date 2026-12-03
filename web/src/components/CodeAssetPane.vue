@@ -30,7 +30,7 @@ import { useAuthModalStore } from '@/stores/authModal'
 import CopyButton from '@/components/CopyButton.vue'
 
 // 编辑器（CodeMirror）体积较大，按需加载
-const CodeEditor = defineAsyncComponent(() => import('./code-editor'))
+const CodeEditor = defineAsyncComponent(() => import('./code-editor/CodeEditor.vue'))
 
 const props = defineProps<{
   displayId: string
