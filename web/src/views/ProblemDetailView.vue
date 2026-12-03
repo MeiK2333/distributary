@@ -43,7 +43,12 @@ const notFound = ref(false)
 const displayId = computed(() => String(route.params.displayId ?? ''))
 
 // 概览之外的 Tabs；Generator / Validator / Solver / Checker 为专有名词，不翻译
-const subTabs = ['tests', 'generator', 'validator', 'solver', 'checker', 'attachments'] as const
+// 标准判定（standard）无 special judge，不显示 Checker；
+// 依据的是已保存的 problem.mode 而非右侧表单值，仅在加载 / 保存后生效
+const subTabs = computed(() => {
+  const tabs = ['tests', 'generator', 'validator', 'solver', 'checker', 'attachments'] as const
+  return problem.value?.mode === 'standard' ? tabs.filter((tab) => tab !== 'checker') : [...tabs]
+})
 
 async function load() {
   if (!displayId.value) return
