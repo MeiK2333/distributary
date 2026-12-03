@@ -27,6 +27,23 @@ class Problem(TimestampMixin, Base):
     style: Mapped[str] = mapped_column(String(16), default="acm")
 
 
+class Test(TimestampMixin, Base):
+    __tablename__ = "tests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(128))
+    in_path: Mapped[str] = mapped_column(String(256))
+    ans_path: Mapped[str] = mapped_column(String(256))
+    # 单位：字节
+    in_size: Mapped[int] = mapped_column(default=0)
+    ans_size: Mapped[int] = mapped_column(default=0)
+    score: Mapped[int] = mapped_column(default=0)
+    problem_id: Mapped[int] = mapped_column(ForeignKey("problems.id"), index=True)
+    verified: Mapped[bool] = mapped_column(default=False)
+    pretest: Mapped[bool] = mapped_column(default=False)
+    sample: Mapped[bool] = mapped_column(default=False)
+
+
 class User(TimestampMixin, Base):
     __tablename__ = "users"
 

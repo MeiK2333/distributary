@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     # 数据库：默认本地 SQLite 文件，生产可换成 postgres 的 URL
     database_url: str = "sqlite:///./db.sqlite3"
 
+    # 测试数据存储目录，默认在用户本地数据目录下
+    testdata_dir: str = "~/.local/share/distributary/testdata"
+
     # FastAPI 服务
     host: str = "127.0.0.1"
     port: int = 8000
