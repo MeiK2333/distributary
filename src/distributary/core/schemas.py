@@ -1,0 +1,56 @@
+"""Pydantic schema：请求 / 响应模型，api 与 worker 共享。"""
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+DisplayFormat = Literal["html", "markdown", "plain", "latex"]
+JudgeMode = Literal["standard", "special"]
+JudgeStyle = Literal["acm", "oi"]
+
+
+class ProblemCreate(BaseModel):
+    display_id: str = Field(max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+    title: str = Field(max_length=128)
+    description: str = ""
+    time_limit: int = Field(default=1000, gt=0, description="毫秒")
+    memory_limit: int = Field(default=65536, gt=0, description="KiB")
+    input_description: str = ""
+    output_description: str = ""
+    hint: str = ""
+    format: DisplayFormat = "markdown"
+    mode: JudgeMode = "standard"
+    style: JudgeStyle = "acm"
+
+
+class ProblemUpdate(BaseModel):
+    title: str | None = Field(default=None, max_length=128)
+    description: str | None = None
+    time_limit: int | None = Field(default=None, gt=0, description="毫秒")
+    memory_limit: int | None = Field(default=None, gt=0, description="KiB")
+    input_description: str | None = None
+    output_description: str | None = None
+    hint: str | None = None
+    format: DisplayFormat | None = None
+    mode: JudgeMode | None = None
+    style: JudgeStyle | None = None
+
+
+class ProblemOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    display_id: str
+    title: str
+    description: str
+    time_limit: int
+    memory_limit: int
+    input_description: str
+    output_description: str
+    hint: str
+    format: DisplayFormat
+    mode: JudgeMode
+    style: JudgeStyle
+    created_at: datetime
+    updated_at: datetime
