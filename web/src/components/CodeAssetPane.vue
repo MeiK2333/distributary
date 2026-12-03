@@ -1,17 +1,17 @@
 <script setup lang="ts">
-import { computed, h, reactive, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, h, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   NButton,
   NDataTable,
   NForm,
   NFormItem,
-  NInput,
   NModal,
   NPopconfirm,
   NSelect,
   NSwitch,
   NTag,
+  NTooltip,
   useMessage,
   type DataTableColumns,
   type PaginationProps,
@@ -29,7 +29,17 @@ import { ApiError } from '@/api/request'
 import { useAuthModalStore } from '@/stores/authModal'
 import CopyButton from '@/components/CopyButton.vue'
 
-const props = defineProps<{ displayId: string; kind: CodeAssetKind }>()
+// 编辑器（CodeMirror）体积较大，按需加载
+const CodeEditor = defineAsyncComponent(() => import('./code-editor'))
+
+const props = defineProps<{
+  displayId: string
+  kind: CodeAssetKind
+  /** 是否存在标记为标程的 Solver；Generator 的执行按钮依赖它置灰 */
+  hasStandardSolver?: boolean
+}>()
+
+const emit = defineEmits<{ changed: [] }>()
 
 const { t } = useI18n()
 const message = useMessage()
@@ -83,6 +93,12 @@ function openView(row: CodeAssetItem) {
   viewBox.value = row
   showView.value = true
 }
+
+// 查看弹窗的编辑器高度随代码行数伸缩
+const viewLines = computed(() => {
+  const code = viewBox.value?.code ?? ''
+  return Math.min(24, Math.max(3, code.split('\n').length))
+})
 
 // ---- 编辑 / 新增共用表单 ----
 
@@ -181,6 +197,8 @@ async function submitForm() {
       message.success(t('codeAssets.created'))
     }
     showForm.value = false
+    // solver 增删改会影响标程状态，通知父组件刷新
+    if (isSolver.value) emit('changed')
     await load()
   } catch (err) {
     message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
@@ -202,6 +220,7 @@ async function updateField(row: CodeAssetItem, field: 'standard', value: boolean
         if (other.id !== row.id) other.standard = false
       }
     }
+    emit('changed')
   } catch (err) {
     row.standard = prev
     message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
@@ -217,6 +236,7 @@ async function remove(row: CodeAssetItem) {
   try {
     await deleteCodeAsset(props.displayId, props.kind, row.id)
     message.success(t('codeAssets.deleted'))
+    if (isSolver.value) emit('changed')
     await load()
   } catch (err) {
     message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
@@ -255,19 +275,35 @@ const trashIcon = () =>
 
 const playIcon = () => h('svg', iconProps, [h('path', { d: 'M7 4l13 8-13 8z' })])
 
-function iconButton(icon: () => ReturnType<typeof h>, onClick: () => void, type?: 'error') {
+function iconButton(
+  icon: () => ReturnType<typeof h>,
+  onClick: () => void,
+  type?: 'error',
+  disabled?: boolean,
+) {
   return h(
     NButton,
-    { size: 'small', quaternary: true, circle: true, type, onClick },
+    { size: 'small', quaternary: true, circle: true, type, disabled, onClick },
     { icon },
   )
 }
 
 function actionsCell(row: CodeAssetItem) {
   const buttons: ReturnType<typeof iconButton>[] = []
-  // 执行仅 Generator / Solver 有意义，放在最前，点击逻辑待实现
+  // 执行仅 Generator / Solver 有意义，放在最前；无标程时置灰并提示原因
   if (props.kind === 'generator' || props.kind === 'solver') {
-    buttons.push(iconButton(playIcon, () => undefined))
+    const runDisabled = props.kind === 'generator' && !props.hasStandardSolver
+    const runButton = iconButton(playIcon, () => undefined, undefined, runDisabled)
+    if (runDisabled) {
+      buttons.push(
+        h(NTooltip, null, {
+          trigger: () => h('span', [runButton]),
+          default: () => t('codeAssets.runNeedsStandard'),
+        }),
+      )
+    } else {
+      buttons.push(runButton)
+    }
   }
   buttons.push(iconButton(eyeIcon, () => openView(row)))
   buttons.push(
@@ -379,31 +415,36 @@ const pagination = computed<PaginationProps>(() => ({
     :pagination="pagination"
     remote
   />
-  <n-modal
-    v-model:show="showView"
-    preset="card"
-    style="width: 720px"
-    @after-leave="viewBox = null"
-  >
+  <n-modal v-model:show="showView" preset="card" style="width: 720px" @after-leave="viewBox = null">
     <template v-if="viewBox">
       <div class="view-meta">
         <span>{{ t('codeAssets.language') }}: {{ viewBox.language }}</span>
         <CopyButton :text="viewBox.code" />
       </div>
-      <pre class="view-content">{{ viewBox.code }}</pre>
+      <CodeEditor
+        :model-value="viewBox.code"
+        :language="viewBox.language"
+        :lines="viewLines"
+        readonly
+      />
     </template>
   </n-modal>
   <n-modal
     v-model:show="showForm"
     preset="card"
-    style="width: 720px"
-    :title="editing ? t('codeAssets.edit') : t('codeAssets.add')"  >
+    style="width: min(960px, 92vw)"
+    :title="editing ? t('codeAssets.edit') : t('codeAssets.add')"
+  >
     <n-form label-placement="top">
       <n-form-item :label="t('codeAssets.language')" required>
         <n-select v-model:value="form.language" :options="languageOptions" />
       </n-form-item>
-      <n-form-item :label="t('codeAssets.code')">
-        <n-input v-model:value="form.code" type="textarea" :rows="14" />
+      <n-form-item>
+        <template #label>
+          {{ t('codeAssets.code') }}
+          <span class="label-hint">{{ t('codeAssets.saveHint') }}</span>
+        </template>
+        <CodeEditor v-model="form.code" :language="form.language" @save="submitForm" />
       </n-form-item>
       <template v-if="isSolver">
         <n-form-item :label="t('codeAssets.standard')">
@@ -448,17 +489,11 @@ const pagination = computed<PaginationProps>(() => ({
   color: var(--fg-muted);
 }
 
-.view-content {
-  margin: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  font-size: 13px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  word-break: break-all;
-  max-height: 480px;
-  overflow: auto;
+.label-hint {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: normal;
+  color: var(--fg-muted);
 }
 
 .form-actions {

@@ -94,6 +94,7 @@
   "codeAssets": {
     "language": "Language",
     "code": "Code",
+    "runNeedsStandard": "No solver is marked as standard; execution is unavailable",
     "updatedAt": "Updated at",
     "createdAt": "Created at",
     "actions": "Actions",
@@ -108,6 +109,7 @@
     "standardRequiresAc": "Only a solver with expected ACCEPTED can be marked as standard",
     "expected": "Expected verdict",
     "save": "Save",
+    "saveHint": "Ctrl / Cmd + S to save",
     "cancel": "Cancel"
   },
   "auth": {

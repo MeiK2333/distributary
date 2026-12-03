@@ -94,6 +94,7 @@
   "codeAssets": {
     "language": "語言",
     "code": "程式碼",
+    "runNeedsStandard": "尚無標記為標程的 Solver，無法執行",
     "updatedAt": "更新時間",
     "createdAt": "建立時間",
     "actions": "操作",
@@ -108,6 +109,7 @@
     "standardRequiresAc": "只有期望結果為 ACCEPTED 的求解器才能設為標程",
     "expected": "期望結果",
     "save": "儲存",
+    "saveHint": "Ctrl / Cmd + S 儲存",
     "cancel": "取消"
   },
   "auth": {

@@ -20,6 +20,7 @@ import {
 } from 'naive-ui'
 import {
   getProblem,
+  listCodeAssets,
   listSamples,
   updateProblem,
   type DisplayFormat,
@@ -92,6 +93,7 @@ async function load() {
   try {
     problem.value = await getProblem(displayId.value)
     samples.value = await listSamples(displayId.value)
+    await reloadSolverStatus()
   } catch (err) {
     problem.value = null
     samples.value = []
@@ -117,6 +119,20 @@ async function reloadSamples() {
     samples.value = await listSamples(problem.value.display_id)
   } catch {
     // 拉取失败不打断页面，保留旧 samples
+  }
+}
+
+// 是否存在标记为标程的 Solver；Generator 面板的执行按钮依赖该状态
+// Solver 数量极少，整页取回判断即可
+const hasStandardSolver = ref(false)
+
+async function reloadSolverStatus() {
+  if (!problem.value) return
+  try {
+    const data = await listCodeAssets(problem.value.display_id, 'solver', 1, 100)
+    hasStandardSolver.value = data.items.some((item) => item.standard)
+  } catch {
+    // 失败时保留旧状态
   }
 }
 
@@ -404,6 +420,8 @@ async function save() {
           v-else-if="tab !== 'attachments'"
           :display-id="problem?.display_id ?? ''"
           :kind="tab"
+          :has-standard-solver="hasStandardSolver"
+          @changed="reloadSolverStatus"
         />
         <n-empty v-else :description="t('problem.tabPlaceholder')" style="padding: 48px 0" />
       </n-tab-pane>
