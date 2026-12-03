@@ -85,7 +85,6 @@ function logout() {
     <header class="topbar">
       <div class="topbar-inner">
         <div class="topbar-left">
-          <RouterLink class="brand" to="/">Distributary</RouterLink>
           <nav class="nav">
             <RouterLink class="nav-link" to="/">{{ t('menu.home') }}</RouterLink>
             <RouterLink class="nav-link" to="/problems">{{ t('menu.problems') }}</RouterLink>
@@ -247,13 +246,6 @@ body {
   gap: 8px;
 }
 
-.brand {
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  color: var(--fg);
-  text-decoration: none;
-}
-
 .nav {
   display: flex;
   align-items: center;
@@ -284,7 +276,7 @@ body {
 .page {
   max-width: 1400px;
   margin: 24px auto;
-  padding: 24px;
+  padding: 0 24px 24px;
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: 4px;
