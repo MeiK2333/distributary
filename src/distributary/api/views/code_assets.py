@@ -6,20 +6,61 @@ from sqlalchemy.orm import Session
 
 from distributary.api.security import get_current_user
 from distributary.core.db import get_db
-from distributary.core.models import Checker, Generator, Problem, User, Validator
+from distributary.core.models import (
+    Checker,
+    Generator,
+    Problem,
+    Solver,
+    User,
+    Validator,
+)
 from distributary.core.schemas import (
     CodeAssetCreate,
     CodeAssetOut,
     CodeAssetPage,
     CodeAssetUpdate,
+    SolverCreate,
+    SolverOut,
+    SolverPage,
+    SolverUpdate,
 )
 
-CodeAssetModel = Generator | Validator | Checker
+CodeAssetModel = Generator | Validator | Checker | Solver
 
-Kind = Literal["generator", "validator", "checker"]
+Kind = Literal["generator", "validator", "checker", "solver"]
 
 
-def _make_router(kind: Kind, model: type[CodeAssetModel]) -> APIRouter:
+def _ensure_standard_solver(standard: bool, expected: str) -> None:
+    """只有期望结果为 ACCEPTED 的 solver 才能标记为标程。"""
+    if standard and expected != "ACCEPTED":
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            detail="only a solver with expected ACCEPTED can be standard",
+        )
+
+
+def _unset_other_standard(db: Session, problem_id: int, exclude_id: int | None) -> None:
+    """标程互斥：将同题目的其他 solver 的 standard 置为 False。"""
+    others = db.scalars(
+        select(Solver).where(
+            Solver.problem_id == problem_id,
+            Solver.standard == True,  # noqa: E712
+            Solver.id != exclude_id,
+        )
+    ).all()
+    for other in others:
+        other.standard = False
+
+
+def _make_router(
+    kind: Kind,
+    model: type[CodeAssetModel],
+    *,
+    out_schema: type = CodeAssetOut,
+    page_schema: type = CodeAssetPage,
+    create_schema: type = CodeAssetCreate,
+    update_schema: type = CodeAssetUpdate,
+) -> APIRouter:
     prefix = f"/problems/{{display_id}}/{kind}"
     router = APIRouter(prefix=prefix, tags=[kind])
 
@@ -44,7 +85,7 @@ def _make_router(kind: Kind, model: type[CodeAssetModel]) -> APIRouter:
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"{kind} not found")
         return item
 
-    @router.get("", response_model=CodeAssetPage)
+    @router.get("", response_model=page_schema)
     def list_items(
         display_id: str,
         user: Annotated[User, Depends(get_current_user)],
@@ -62,24 +103,27 @@ def _make_router(kind: Kind, model: type[CodeAssetModel]) -> APIRouter:
             .offset((page - 1) * page_size)
             .limit(page_size)
         ).all()
-        return CodeAssetPage(items=items, total=total, page=page, page_size=page_size)
+        return page_schema(items=items, total=total, page=page, page_size=page_size)
 
-    @router.post("", response_model=CodeAssetOut, status_code=status.HTTP_201_CREATED)
+    @router.post("", response_model=out_schema, status_code=status.HTTP_201_CREATED)
     def create_item(
         display_id: str,
-        payload: CodeAssetCreate,
+        payload: create_schema,
         user: Annotated[User, Depends(get_current_user)],
         db: Annotated[Session, Depends(get_db)],
     ) -> CodeAssetModel:
         problem = _get_problem_or_404(db, user, display_id)
-        item = model(
-            language=payload.language, code=payload.code, problem_id=problem.id
-        )
+        data = payload.model_dump()
+        if kind == "solver":
+            _ensure_standard_solver(data["standard"], data["expected"])
+            if data["standard"]:
+                _unset_other_standard(db, problem.id, None)
+        item = model(**data, problem_id=problem.id)
         db.add(item)
         db.commit()
         return item
 
-    @router.get("/{item_id}", response_model=CodeAssetOut)
+    @router.get("/{item_id}", response_model=out_schema)
     def get_item(
         display_id: str,
         item_id: int,
@@ -88,16 +132,23 @@ def _make_router(kind: Kind, model: type[CodeAssetModel]) -> APIRouter:
     ) -> CodeAssetModel:
         return _get_or_404(db, user, display_id, item_id)
 
-    @router.patch("/{item_id}", response_model=CodeAssetOut)
+    @router.patch("/{item_id}", response_model=out_schema)
     def update_item(
         display_id: str,
         item_id: int,
-        payload: CodeAssetUpdate,
+        payload: update_schema,
         user: Annotated[User, Depends(get_current_user)],
         db: Annotated[Session, Depends(get_db)],
     ) -> CodeAssetModel:
         item = _get_or_404(db, user, display_id, item_id)
-        for field, value in payload.model_dump(exclude_unset=True).items():
+        data = payload.model_dump(exclude_unset=True)
+        if kind == "solver":
+            _ensure_standard_solver(
+                data.get("standard", item.standard), data.get("expected", item.expected)
+            )
+            if data.get("standard", item.standard):
+                _unset_other_standard(db, item.problem_id, item.id)
+        for field, value in data.items():
             setattr(item, field, value)
         db.commit()
         return item
@@ -120,3 +171,13 @@ router = APIRouter()
 router.include_router(_make_router("generator", Generator))
 router.include_router(_make_router("validator", Validator))
 router.include_router(_make_router("checker", Checker))
+router.include_router(
+    _make_router(
+        "solver",
+        Solver,
+        out_schema=SolverOut,
+        page_schema=SolverPage,
+        create_schema=SolverCreate,
+        update_schema=SolverUpdate,
+    )
+)

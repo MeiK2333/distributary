@@ -64,6 +64,17 @@ class Validator(TimestampMixin, Base):
     problem_id: Mapped[int] = mapped_column(ForeignKey("problems.id"), index=True)
 
 
+class Solver(TimestampMixin, Base):
+    __tablename__ = "solvers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    language: Mapped[str] = mapped_column(String(32))
+    code: Mapped[str] = mapped_column(Text)
+    problem_id: Mapped[int] = mapped_column(ForeignKey("problems.id"), index=True)
+    standard: Mapped[bool] = mapped_column(default=False)
+    expected: Mapped[str] = mapped_column(String(16), default="ACCEPTED")
+
+
 class Checker(TimestampMixin, Base):
     __tablename__ = "checkers"
 

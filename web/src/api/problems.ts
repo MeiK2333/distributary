@@ -141,13 +141,16 @@ export function updateTest(
 
 // ---- Generator / Validator / Checker 共用的代码资源 ----
 
-export type CodeAssetKind = 'generator' | 'validator' | 'checker'
+export type CodeAssetKind = 'generator' | 'validator' | 'checker' | 'solver'
 
 export interface CodeAssetItem {
   id: number
   language: string
   code: string
   problem_id: number
+  // 仅 solver
+  standard?: boolean
+  expected?: string
   created_at: string
   updated_at: string
 }
@@ -184,7 +187,7 @@ export function getCodeAsset(
 export function createCodeAsset(
   displayId: string,
   kind: CodeAssetKind,
-  payload: { language: string; code: string },
+  payload: { language: string; code: string; standard?: boolean; expected?: string },
 ): Promise<CodeAssetItem> {
   return request<CodeAssetItem>(assetUrl(displayId, kind), { method: 'POST', body: payload })
 }
@@ -193,7 +196,12 @@ export function updateCodeAsset(
   displayId: string,
   kind: CodeAssetKind,
   itemId: number,
-  payload: { language?: string; code?: string },
+  payload: {
+    language?: string
+    code?: string
+    standard?: boolean
+    expected?: string
+  },
 ): Promise<CodeAssetItem> {
   return request<CodeAssetItem>(assetUrl(displayId, kind, itemId), {
     method: 'PATCH',

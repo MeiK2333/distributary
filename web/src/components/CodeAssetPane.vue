@@ -10,9 +10,12 @@ import {
   NModal,
   NPopconfirm,
   NSelect,
+  NSwitch,
+  NTag,
   useMessage,
   type DataTableColumns,
   type PaginationProps,
+  type SelectOption,
 } from 'naive-ui'
 import {
   createCodeAsset,
@@ -86,7 +89,45 @@ function openView(row: CodeAssetItem) {
 const showForm = ref(false)
 const editing = ref<CodeAssetItem | null>(null)
 const saving = ref(false)
-const form = reactive({ language: 'python', code: '' })
+const form = reactive({
+  language: 'python',
+  code: '',
+  standard: false,
+  expected: 'ACCEPTED',
+})
+
+const isSolver = computed(() => props.kind === 'solver')
+
+// OJ 判定全称，与 distributary.core.verdict.Verdict 的取值一致
+const expectedOptions = [
+  'ACCEPTED',
+  'WRONG_ANSWER',
+  'RUNTIME_ERROR',
+  'TIME_LIMIT_EXCEEDED',
+  'MEMORY_LIMIT_EXCEEDED',
+  'OUTPUT_LIMIT_EXCEEDED',
+  'SYSTEM_ERROR',
+].map((v) => ({ label: v, value: v }))
+
+// 期望结果 → n-tag 类型（颜色）
+const expectedTagType: Record<string, 'success' | 'error' | 'warning' | 'default'> = {
+  ACCEPTED: 'success',
+  WRONG_ANSWER: 'error',
+  RUNTIME_ERROR: 'error',
+  TIME_LIMIT_EXCEEDED: 'warning',
+  MEMORY_LIMIT_EXCEEDED: 'warning',
+  OUTPUT_LIMIT_EXCEEDED: 'warning',
+  SYSTEM_ERROR: 'default',
+}
+
+// 下拉选项与选中值都用带色 tag 展示
+function renderExpectedLabel(option: SelectOption) {
+  return h(
+    NTag,
+    { size: 'small', type: expectedTagType[option.value as string] ?? 'default' },
+    { default: () => option.label },
+  )
+}
 
 const languageOptions = [
   { label: 'Python', value: 'python' },
@@ -104,6 +145,8 @@ function openCreate() {
   editing.value = null
   form.language = 'python'
   form.code = ''
+  form.standard = false
+  form.expected = 'ACCEPTED'
   showForm.value = true
 }
 
@@ -111,6 +154,8 @@ function openEdit(row: CodeAssetItem) {
   editing.value = row
   form.language = row.language
   form.code = row.code
+  form.standard = row.standard ?? false
+  form.expected = row.expected || 'ACCEPTED'
   showForm.value = true
 }
 
@@ -119,13 +164,20 @@ async function submitForm() {
     message.error(t('codeAssets.languageRequired'))
     return
   }
+  if (isSolver.value && form.standard && form.expected !== 'ACCEPTED') {
+    message.error(t('codeAssets.standardRequiresAc'))
+    return
+  }
   saving.value = true
+  const payload = isSolver.value
+    ? { language: form.language, code: form.code, standard: form.standard, expected: form.expected }
+    : { language: form.language, code: form.code }
   try {
     if (editing.value) {
-      await updateCodeAsset(props.displayId, props.kind, editing.value.id, { ...form })
+      await updateCodeAsset(props.displayId, props.kind, editing.value.id, payload)
       message.success(t('codeAssets.updated'))
     } else {
-      await createCodeAsset(props.displayId, props.kind, { ...form })
+      await createCodeAsset(props.displayId, props.kind, payload)
       message.success(t('codeAssets.created'))
     }
     showForm.value = false
@@ -134,6 +186,25 @@ async function submitForm() {
     message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
   } finally {
     saving.value = false
+  }
+}
+
+// ---- 行内字段切换（仅 solver）：先让 switch 更新，请求失败后回滚并报错 ----
+
+async function updateField(row: CodeAssetItem, field: 'standard', value: boolean) {
+  const prev = row.standard
+  row.standard = value
+  try {
+    Object.assign(row, await updateCodeAsset(props.displayId, props.kind, row.id, { [field]: value }))
+    // 标程互斥：设为标程后，其余行的开关同步置 false
+    if (value) {
+      for (const other of items.value) {
+        if (other.id !== row.id) other.standard = false
+      }
+    }
+  } catch (err) {
+    row.standard = prev
+    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
   }
 }
 
@@ -206,32 +277,66 @@ function actionsCell(row: CodeAssetItem) {
   ])
 }
 
-const columns = computed<DataTableColumns<CodeAssetItem>>(() => [
-  {
-    title: t('codeAssets.language'),
-    key: 'language',
-    width: 110,
-    render: (row) => languageLabel(row.language),
-  },
-  {
-    title: t('codeAssets.updatedAt'),
-    key: 'updated_at',
-    width: 170,
-    render: (row) => formatTime(row.updated_at),
-  },
-  {
-    title: t('codeAssets.createdAt'),
-    key: 'created_at',
-    width: 170,
-    render: (row) => formatTime(row.created_at),
-  },
-  {
-    title: t('codeAssets.actions'),
-    key: 'actions',
-    width: 130,
-    render: actionsCell,
-  },
-])
+const columns = computed<DataTableColumns<CodeAssetItem>>(() => {
+  const common: DataTableColumns<CodeAssetItem> = [
+    {
+      title: t('codeAssets.language'),
+      key: 'language',
+      width: 110,
+      render: (row) => languageLabel(row.language),
+    },
+  ]
+  if (isSolver.value) {
+    common.push(
+      {
+        title: t('codeAssets.standard'),
+        key: 'standard',
+        width: 90,
+        render: (row) =>
+          h(NSwitch, {
+            value: row.standard ?? false,
+            size: 'small',
+            disabled: row.expected !== 'ACCEPTED',
+            onUpdateValue: (value: boolean) => updateField(row, 'standard', value),
+          }),
+      },
+      {
+        title: t('codeAssets.expected'),
+        key: 'expected',
+        width: 160,
+        render: (row) =>
+          row.expected
+            ? h(
+                NTag,
+                { size: 'small', type: expectedTagType[row.expected] ?? 'default' },
+                { default: () => row.expected },
+              )
+            : '—',
+      },
+    )
+  }
+  common.push(
+    {
+      title: t('codeAssets.updatedAt'),
+      key: 'updated_at',
+      width: 170,
+      render: (row) => formatTime(row.updated_at),
+    },
+    {
+      title: t('codeAssets.createdAt'),
+      key: 'created_at',
+      width: 170,
+      render: (row) => formatTime(row.created_at),
+    },
+    {
+      title: t('codeAssets.actions'),
+      key: 'actions',
+      width: 130,
+      render: actionsCell,
+    },
+  )
+  return common
+})
 
 const pagination = computed<PaginationProps>(() => ({
   page: page.value,
@@ -293,6 +398,18 @@ const pagination = computed<PaginationProps>(() => ({
       <n-form-item :label="t('codeAssets.code')">
         <n-input v-model:value="form.code" type="textarea" :rows="14" />
       </n-form-item>
+      <template v-if="isSolver">
+        <n-form-item :label="t('codeAssets.standard')">
+          <n-switch v-model:value="form.standard" />
+        </n-form-item>
+        <n-form-item :label="t('codeAssets.expected')">
+          <n-select
+            v-model:value="form.expected"
+            :options="expectedOptions"
+            :render-label="renderExpectedLabel"
+          />
+        </n-form-item>
+      </template>
     </n-form>
     <div class="form-actions">
       <n-button @click="showForm = false">{{ t('codeAssets.cancel') }}</n-button>

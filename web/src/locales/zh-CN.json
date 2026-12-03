@@ -101,6 +101,9 @@
     "created": "已创建",
     "updated": "已保存",
     "languageRequired": "请选择语言",
+    "standard": "标准答案",
+    "standardRequiresAc": "只有期望结果为 ACCEPTED 的求解器才能设为标程",
+    "expected": "期望结果",
     "save": "保存",
     "cancel": "取消"
   },

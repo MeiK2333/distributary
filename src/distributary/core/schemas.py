@@ -149,6 +149,29 @@ class CodeAssetUpdate(BaseModel):
     code: str | None = None
 
 
+# Solver 比其他代码资源多 standard / expected 两个字段
+class SolverOut(CodeAssetOut):
+    standard: bool
+    expected: str
+
+
+class SolverPage(BaseModel):
+    items: list[SolverOut]
+    total: int
+    page: int
+    page_size: int
+
+
+class SolverCreate(CodeAssetCreate):
+    standard: bool = False
+    expected: str = "ACCEPTED"
+
+
+class SolverUpdate(CodeAssetUpdate):
+    standard: bool | None = None
+    expected: str | None = Field(default=None, min_length=1)
+
+
 class UserCreate(BaseModel):
     username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     password: str = Field(min_length=6, max_length=128)

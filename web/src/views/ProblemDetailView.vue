@@ -401,7 +401,7 @@ async function save() {
           @goto="activeTab = $event"
         />
         <CodeAssetPane
-          v-else-if="tab === 'generator' || tab === 'validator' || tab === 'checker'"
+          v-else-if="tab !== 'attachments'"
           :display-id="problem?.display_id ?? ''"
           :kind="tab"
         />

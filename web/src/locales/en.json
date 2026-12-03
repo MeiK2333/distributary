@@ -101,6 +101,9 @@
     "created": "Created",
     "updated": "Saved",
     "languageRequired": "Please select a language",
+    "standard": "Standard",
+    "standardRequiresAc": "Only a solver with expected ACCEPTED can be marked as standard",
+    "expected": "Expected verdict",
     "save": "Save",
     "cancel": "Cancel"
   },
