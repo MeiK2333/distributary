@@ -6,5 +6,20 @@
   "theme": {
     "toDark": "Switch to dark theme",
     "toLight": "Switch to light theme"
+  },
+  "auth": {
+    "loginTitle": "Sign in",
+    "registerTitle": "Sign up",
+    "loginSubmit": "Sign in",
+    "registerSubmit": "Sign up",
+    "username": "Username",
+    "usernameHint": "3-64 characters, letters, digits, underscore and hyphen only",
+    "password": "Password",
+    "toRegister": "No account? Sign up",
+    "toLogin": "Already have an account? Sign in",
+    "logout": "Sign out",
+    "errInvalidCredentials": "Invalid username or password",
+    "errUsernameExists": "Username already exists",
+    "errFallback": "Request failed, please try again later"
   }
 }

@@ -6,5 +6,20 @@
   "theme": {
     "toDark": "切换到暗色主题",
     "toLight": "切换到亮色主题"
+  },
+  "auth": {
+    "loginTitle": "登录",
+    "registerTitle": "注册",
+    "loginSubmit": "登录",
+    "registerSubmit": "注册",
+    "username": "用户名",
+    "usernameHint": "3-64 个字符，仅限字母、数字、下划线和连字符",
+    "password": "密码",
+    "toRegister": "没有账号？去注册",
+    "toLogin": "已有账号？去登录",
+    "logout": "退出",
+    "errInvalidCredentials": "用户名或密码错误",
+    "errUsernameExists": "用户名已存在",
+    "errFallback": "请求失败，请稍后重试"
   }
 }

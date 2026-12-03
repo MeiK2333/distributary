@@ -6,5 +6,20 @@
   "theme": {
     "toDark": "切換到暗色主題",
     "toLight": "切換到亮色主題"
+  },
+  "auth": {
+    "loginTitle": "登入",
+    "registerTitle": "註冊",
+    "loginSubmit": "登入",
+    "registerSubmit": "註冊",
+    "username": "使用者名稱",
+    "usernameHint": "3-64 個字元，僅限字母、數字、底線和連字號",
+    "password": "密碼",
+    "toRegister": "沒有帳號？去註冊",
+    "toLogin": "已有帳號？去登入",
+    "logout": "登出",
+    "errInvalidCredentials": "使用者名稱或密碼錯誤",
+    "errUsernameExists": "使用者名稱已存在",
+    "errFallback": "請求失敗，請稍後重試"
   }
 }
