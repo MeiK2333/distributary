@@ -213,7 +213,10 @@ async function updateField(row: CodeAssetItem, field: 'standard', value: boolean
   const prev = row.standard
   row.standard = value
   try {
-    Object.assign(row, await updateCodeAsset(props.displayId, props.kind, row.id, { [field]: value }))
+    Object.assign(
+      row,
+      await updateCodeAsset(props.displayId, props.kind, row.id, { [field]: value }),
+    )
     // 标程互斥：设为标程后，其余行的开关同步置 false
     if (value) {
       for (const other of items.value) {
@@ -439,12 +442,8 @@ const pagination = computed<PaginationProps>(() => ({
       <n-form-item :label="t('codeAssets.language')" required>
         <n-select v-model:value="form.language" :options="languageOptions" />
       </n-form-item>
-      <n-form-item>
-        <template #label>
-          {{ t('codeAssets.code') }}
-          <span class="label-hint">{{ t('codeAssets.saveHint') }}</span>
-        </template>
-        <CodeEditor v-model="form.code" :language="form.language" @save="submitForm" />
+      <n-form-item :label="t('codeAssets.code')">
+        <CodeEditor v-model="form.code" :language="form.language" />
       </n-form-item>
       <template v-if="isSolver">
         <n-form-item :label="t('codeAssets.standard')">
@@ -486,13 +485,6 @@ const pagination = computed<PaginationProps>(() => ({
   justify-content: space-between;
   margin-bottom: 8px;
   font-size: 13px;
-  color: var(--fg-muted);
-}
-
-.label-hint {
-  margin-left: 6px;
-  font-size: 12px;
-  font-weight: normal;
   color: var(--fg-muted);
 }
 

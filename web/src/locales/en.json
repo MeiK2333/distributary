@@ -109,7 +109,6 @@
     "standardRequiresAc": "Only a solver with expected ACCEPTED can be marked as standard",
     "expected": "Expected verdict",
     "save": "Save",
-    "saveHint": "Ctrl / Cmd + S to save",
     "cancel": "Cancel"
   },
   "auth": {
