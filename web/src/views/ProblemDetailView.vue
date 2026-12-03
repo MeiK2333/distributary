@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, h, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
@@ -55,6 +55,34 @@ const subTabs = computed(() => {
   const tabs = ['tests', 'generator', 'validator', 'solver', 'checker', 'attachments'] as const
   return problem.value?.mode === 'standard' ? tabs.filter((tab) => tab !== 'checker') : [...tabs]
 })
+
+// testlib 相关 tab 附带 OI Wiki 外链
+const testlibDocLinks: Partial<Record<(typeof subTabs.value)[number], string>> = {
+  generator: 'https://oi-wiki.org/tools/testlib/generator/',
+  validator: 'https://oi-wiki.org/tools/testlib/validator/',
+  checker: 'https://oi-wiki.org/tools/testlib/checker/',
+}
+
+function renderTabLabel(tab: string) {
+  const href = testlibDocLinks[tab as keyof typeof testlibDocLinks]
+  const label = t(`problem.tab_${tab}`)
+  if (!href) return label
+  return h('span', { class: 'tab-label' }, [
+    label,
+    h(
+      'a',
+      {
+        href,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        class: 'tab-doc-link',
+        title: 'OI Wiki',
+        onClick: (e: MouseEvent) => e.stopPropagation(),
+      },
+      '↗',
+    ),
+  ])
+}
 
 async function load() {
   if (!displayId.value) return
@@ -356,7 +384,12 @@ async function save() {
           </section>
         </div>
       </n-tab-pane>
-      <n-tab-pane v-for="tab in subTabs" :key="tab" :name="tab" :tab="t(`problem.tab_${tab}`)">
+      <n-tab-pane
+        v-for="tab in subTabs"
+        :key="tab"
+        :name="tab"
+        :tab="renderTabLabel(tab)"
+      >
         <TestsPane
           v-if="tab === 'tests'"
           :display-id="problem?.display_id ?? ''"
@@ -374,6 +407,23 @@ async function save() {
 /* tab 栏与 pane 内容之间留出边距 */
 .detail-tabs :deep(.n-tabs-pane-wrapper) {
   padding-top: 16px;
+}
+
+/* tab 标签里的 OI Wiki 外链 */
+.tab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tab-doc-link {
+  color: var(--fg-muted);
+  text-decoration: none;
+  font-size: 12px;
+}
+
+.tab-doc-link:hover {
+  color: var(--accent);
 }
 
 .detail-layout {
