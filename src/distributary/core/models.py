@@ -46,6 +46,33 @@ class Test(TimestampMixin, Base):
     source: Mapped[str] = mapped_column(String(16), default="manual")
 
 
+class Generator(TimestampMixin, Base):
+    __tablename__ = "generators"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    language: Mapped[str] = mapped_column(String(32))
+    code: Mapped[str] = mapped_column(Text)
+    problem_id: Mapped[int] = mapped_column(ForeignKey("problems.id"), index=True)
+
+
+class Validator(TimestampMixin, Base):
+    __tablename__ = "validators"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    language: Mapped[str] = mapped_column(String(32))
+    code: Mapped[str] = mapped_column(Text)
+    problem_id: Mapped[int] = mapped_column(ForeignKey("problems.id"), index=True)
+
+
+class Checker(TimestampMixin, Base):
+    __tablename__ = "checkers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    language: Mapped[str] = mapped_column(String(32))
+    code: Mapped[str] = mapped_column(Text)
+    problem_id: Mapped[int] = mapped_column(ForeignKey("problems.id"), index=True)
+
+
 class User(TimestampMixin, Base):
     __tablename__ = "users"
 
