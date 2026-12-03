@@ -288,7 +288,6 @@ body {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: 4px;
-  min-height: calc(100vh - 120px);
   box-sizing: border-box;
 }
 </style>
