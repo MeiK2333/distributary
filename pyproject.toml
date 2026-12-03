@@ -8,6 +8,7 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "celery[redis]>=5.5",
     "fastapi>=0.165.0",
     "pydantic>=2.14.4",
     "river-sandbox>=0.1.2,<0.2",

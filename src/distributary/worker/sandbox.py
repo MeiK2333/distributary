@@ -10,7 +10,9 @@ from functools import cache
 from pathlib import Path
 
 import river
-from river import River
+from river import ExecResult, River
+
+from distributary.core.verdict import Verdict
 
 _DEFAULT_ROOTFS_DIR = Path.home() / ".local" / "share" / "distributary" / "rootfs"
 
@@ -33,3 +35,20 @@ def get_river(lang: str) -> River:
             f"rootfs 不存在: {path}，请先用 scripts/build-rootfs.sh 构建"
         )
     return River(rootfs=path)
+
+
+def verdict_of(result: ExecResult) -> Verdict | None:
+    """ExecResult -> Verdict；AC 交给 checker 定夺，返回 None。
+
+    TLE / MLE / OLE / RE 直接映射；评测机故障（RiverError 子类）由
+    调用方捕获后记 SYSTEM_ERROR 并走 Celery 重试。
+    """
+    mapping = {
+        "TLE": Verdict.TIME_LIMIT_EXCEEDED,
+        "MLE": Verdict.MEMORY_LIMIT_EXCEEDED,
+        "OLE": Verdict.OUTPUT_LIMIT_EXCEEDED,
+        "RE": Verdict.RUNTIME_ERROR,
+    }
+    if result.status == "AC":
+        return None
+    return mapping.get(result.status, Verdict.SYSTEM_ERROR)
