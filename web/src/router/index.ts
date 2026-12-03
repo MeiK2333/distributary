@@ -1,15 +1,42 @@
+import { watch } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '@/views/HomeView.vue'
 import ProblemsView from '@/views/ProblemsView.vue'
 import ProblemDetailView from '@/views/ProblemDetailView.vue'
+import { i18n } from '@/i18n'
+import { setPageTitle } from '@/utils/title'
+
+// meta.title 存 i18n key，afterEach 统一生成 "<页面名> - distributary"；
+// 题目详情页的动态标题（题目标题）由视图自行调用 setPageTitle 覆盖
+const routes = [
+  { path: '/', name: 'home', component: HomeView, meta: { title: 'menu.home' } },
+  { path: '/problems', name: 'problems', component: ProblemsView, meta: { title: 'problems.title' } },
+  {
+    path: '/problems/:displayId',
+    name: 'problem-detail',
+    component: ProblemDetailView,
+    // 加载前的回退标题，加载成功后由视图替换为题目标题
+    meta: { title: 'problems.title' },
+  },
+]
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
-  routes: [
-    { path: '/', name: 'home', component: HomeView },
-    { path: '/problems', name: 'problems', component: ProblemsView },
-    { path: '/problems/:displayId', name: 'problem-detail', component: ProblemDetailView },
-  ],
+  routes,
 })
+
+router.afterEach((to) => {
+  const key = to.meta.title
+  setPageTitle(typeof key === 'string' ? i18n.global.t(key) : undefined)
+})
+
+// 切换语言时保持标题同步；题目详情页的动态标题由视图内的 watch 处理
+watch(
+  () => i18n.global.locale.value,
+  () => {
+    const key = router.currentRoute.value.meta.title
+    setPageTitle(typeof key === 'string' ? i18n.global.t(key) : undefined)
+  },
+)
 
 export default router

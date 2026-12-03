@@ -35,10 +35,11 @@ import StatementContent from '@/components/StatementContent.vue'
 import TestsPane from '@/components/TestsPane.vue'
 import CodeAssetPane from '@/components/CodeAssetPane.vue'
 import CopyButton from '@/components/CopyButton.vue'
+import { setPageTitle } from '@/utils/title'
 
 const route = useRoute()
 const router = useRouter()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const authModalStore = useAuthModalStore()
 
 const problem = ref<ProblemDetail | null>(null)
@@ -49,6 +50,12 @@ const activeTab = ref('overview')
 const message = useMessage()
 
 const displayId = computed(() => String(route.params.displayId ?? ''))
+
+// 加载成功后用题目标题替换浏览器标签页标题；语言切换时同样保持同步
+watch(
+  () => [problem.value?.title, locale.value] as const,
+  ([title]) => setPageTitle(title ?? t('problems.title')),
+)
 
 // 概览之外的 Tabs；Generator / Validator / Solver / Checker 为专有名词，不翻译
 // 标准判定（standard）无 special judge，不显示 Checker；
