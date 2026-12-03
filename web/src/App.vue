@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
   NConfigProvider,
+  NMessageProvider,
   NButton,
   NDropdown,
   NModal,
@@ -82,111 +83,113 @@ function logout() {
 
 <template>
   <n-config-provider :theme="naiveTheme" :locale="naiveLocale" :date-locale="naiveDateLocale">
-    <header class="topbar">
-      <div class="topbar-inner">
-        <div class="topbar-left">
-          <nav class="nav">
-            <RouterLink class="nav-link" to="/">{{ t('menu.home') }}</RouterLink>
-            <RouterLink class="nav-link" to="/problems">{{ t('menu.problems') }}</RouterLink>
-          </nav>
-        </div>
-        <div class="topbar-right">
-          <n-dropdown
-            trigger="click"
-            :options="localeOptions"
-            :value="locale"
-            @select="chooseLocale"
-          >
-            <n-button quaternary circle aria-label="Language">
+    <n-message-provider placement="top">
+      <header class="topbar">
+        <div class="topbar-inner">
+          <div class="topbar-left">
+            <nav class="nav">
+              <RouterLink class="nav-link" to="/">{{ t('menu.home') }}</RouterLink>
+              <RouterLink class="nav-link" to="/problems">{{ t('menu.problems') }}</RouterLink>
+            </nav>
+          </div>
+          <div class="topbar-right">
+            <n-dropdown
+              trigger="click"
+              :options="localeOptions"
+              :value="locale"
+              @select="chooseLocale"
+            >
+              <n-button quaternary circle aria-label="Language">
+                <template #icon>
+                  <svg
+                    class="theme-icon"
+                    aria-hidden="true"
+                    focusable="false"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                  >
+                    <path d="M0 0h24v24H0z" fill="none" />
+                    <path
+                      d="M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v1.99h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"
+                    />
+                  </svg>
+                </template>
+              </n-button>
+            </n-dropdown>
+            <n-button
+              quaternary
+              circle
+              :aria-label="theme === 'light' ? t('theme.toDark') : t('theme.toLight')"
+              @click="toggleTheme"
+            >
               <template #icon>
                 <svg
+                  v-if="theme === 'light'"
                   class="theme-icon"
-                  aria-hidden="true"
-                  focusable="false"
                   viewBox="0 0 24 24"
-                  fill="currentColor"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
                 >
-                  <path d="M0 0h24v24H0z" fill="none" />
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                </svg>
+                <svg
+                  v-else
+                  class="theme-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <circle cx="12" cy="12" r="4" />
                   <path
-                    d="M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v1.99h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"
+                    d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"
                   />
                 </svg>
               </template>
             </n-button>
-          </n-dropdown>
-          <n-button
-            quaternary
-            circle
-            :aria-label="theme === 'light' ? t('theme.toDark') : t('theme.toLight')"
-            @click="toggleTheme"
-          >
-            <template #icon>
-              <svg
-                v-if="theme === 'light'"
-                class="theme-icon"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-              </svg>
-              <svg
-                v-else
-                class="theme-icon"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <circle cx="12" cy="12" r="4" />
-                <path
-                  d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"
-                />
-              </svg>
+            <template v-if="!loggedIn">
+              <n-button quaternary @click="authModalStore.open('login')">
+                {{ t('auth.loginTitle') }}
+              </n-button>
+              <n-button type="primary" @click="authModalStore.open('register')">
+                {{ t('auth.registerTitle') }}
+              </n-button>
             </template>
-          </n-button>
-          <template v-if="!loggedIn">
-            <n-button quaternary @click="authModalStore.open('login')">
-              {{ t('auth.loginTitle') }}
+            <n-button v-else quaternary @click="logout">
+              {{ t('auth.logout') }}
             </n-button>
-            <n-button type="primary" @click="authModalStore.open('register')">
-              {{ t('auth.registerTitle') }}
-            </n-button>
-          </template>
-          <n-button v-else quaternary @click="logout">
-            {{ t('auth.logout') }}
-          </n-button>
+          </div>
         </div>
-      </div>
-    </header>
+      </header>
 
-    <n-modal
-      :show="authModalStore.modal !== null"
-      preset="card"
-      style="width: 380px"
-      :title="t(`auth.${authModalStore.modal === 'register' ? 'register' : 'login'}Title`)"
-      @update:show="authModalStore.close()"
-    >
-      <AuthForm
-        :mode="authModalStore.modal === 'register' ? 'register' : 'login'"
-        @success="
-          () => {
-            authModalStore.close()
-            loggedIn = true
-          }
-        "
-        @switch-mode="authModalStore.open($event)"
-      />
-    </n-modal>
+      <n-modal
+        :show="authModalStore.modal !== null"
+        preset="card"
+        style="width: 380px"
+        :title="t(`auth.${authModalStore.modal === 'register' ? 'register' : 'login'}Title`)"
+        @update:show="authModalStore.close()"
+      >
+        <AuthForm
+          :mode="authModalStore.modal === 'register' ? 'register' : 'login'"
+          @success="
+            () => {
+              authModalStore.close()
+              loggedIn = true
+            }
+          "
+          @switch-mode="authModalStore.open($event)"
+        />
+      </n-modal>
 
-    <main class="page">
-      <RouterView />
-    </main>
+      <main class="page">
+        <RouterView />
+      </main>
+    </n-message-provider>
   </n-config-provider>
 </template>
 

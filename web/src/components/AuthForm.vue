@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NButton, NForm, NFormItem, NInput } from 'naive-ui'
+import { NButton, NForm, NFormItem, NInput, useMessage } from 'naive-ui'
 import { login, register } from '@/api/auth'
 import { ApiError } from '@/api/request'
 
@@ -9,10 +9,10 @@ const props = defineProps<{ mode: 'login' | 'register' }>()
 const emit = defineEmits<{ success: []; switchMode: [mode: 'login' | 'register'] }>()
 
 const { t } = useI18n()
+const message = useMessage()
 
 const username = ref('')
 const password = ref('')
-const error = ref('')
 const submitting = ref(false)
 
 // 后端 detail → 本地化文案
@@ -22,7 +22,6 @@ const errorKeys: Record<string, string> = {
 }
 
 async function submit() {
-  error.value = ''
   submitting.value = true
   try {
     if (props.mode === 'login') {
@@ -37,9 +36,9 @@ async function submit() {
       // 后端错误体形如 {detail: "..."}，取 detail 映射本地化文案
       const detail =
         typeof e.data === 'string' ? e.data : (e.data as { detail?: string } | null)?.detail
-      error.value = t(errorKeys[detail ?? ''] ?? 'auth.errFallback')
+      message.error(t(errorKeys[detail ?? ''] ?? 'auth.errFallback'))
     } else {
-      error.value = t('auth.errFallback')
+      message.error(t('auth.errFallback'))
     }
   } finally {
     submitting.value = false
@@ -68,7 +67,6 @@ async function submit() {
         :input-props="{ autocomplete: mode === 'login' ? 'current-password' : 'new-password' }"
       />
     </n-form-item>
-    <p v-if="error" class="error">{{ error }}</p>
     <n-button attr-type="submit" type="primary" block :loading="submitting" :disabled="submitting">
       {{ t(`auth.${mode}Submit`) }}
     </n-button>
@@ -88,15 +86,5 @@ async function submit() {
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-
-.error {
-  margin: 0;
-  font-size: 13px;
-  color: #e5484d;
-}
-
-:root[data-theme='dark'] .error {
-  color: #ff6369;
 }
 </style>

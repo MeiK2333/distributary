@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, h, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NAlert, NDataTable, type DataTableColumns, type PaginationProps } from 'naive-ui'
+import { NDataTable, useMessage, type DataTableColumns, type PaginationProps } from 'naive-ui'
 import { RouterLink } from 'vue-router'
 import { listProblems, type ProblemBrief } from '@/api/problems'
 import { ApiError } from '@/api/request'
 import { useAuthModalStore } from '@/stores/authModal'
 
 const { t } = useI18n()
+const message = useMessage()
 const authModalStore = useAuthModalStore()
 
 const items = ref<ProblemBrief[]>([])
@@ -15,11 +16,9 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = ref(20)
 const loading = ref(false)
-const error = ref('')
 
 async function load() {
   loading.value = true
-  error.value = ''
   try {
     const data = await listProblems(page.value, pageSize.value)
     items.value = data.items
@@ -27,11 +26,11 @@ async function load() {
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) {
       // 未登录：唤起登录框，登录成功后自动重载
-      error.value = t('problems.loginRequired')
+      message.error(t('problems.loginRequired'))
       authModalStore.open('login')
       return
     }
-    error.value = err instanceof ApiError ? err.message : t('problems.errFallback')
+    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
   } finally {
     loading.value = false
   }
@@ -84,7 +83,6 @@ const pagination = computed<PaginationProps>(() => ({
 </script>
 
 <template>
-  <n-alert v-if="error" type="error" :show-icon="false">{{ error }}</n-alert>
   <n-data-table
     :columns="columns"
     :data="items"
