@@ -173,12 +173,16 @@ const eyeIcon = () =>
 const trashIcon = () =>
   h('svg', iconProps, [h('path', { d: 'M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6' })])
 
+const playIcon = () => h('svg', iconProps, [h('path', { d: 'M7 4l13 8-13 8z' })])
+
 function iconButton(icon: () => ReturnType<typeof h>, onClick: () => void) {
   return h(NButton, { size: 'small', quaternary: true, circle: true, onClick }, { icon })
 }
 
 function actionsCell(row: TestItem) {
   return h('div', { class: 'row-actions' }, [
+    // 执行按钮，点击逻辑待实现
+    iconButton(playIcon, () => undefined),
     iconButton(eyeIcon, () => openView(row)),
     h(
       NPopconfirm,

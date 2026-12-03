@@ -253,6 +253,8 @@ const editIcon = () =>
 const trashIcon = () =>
   h('svg', iconProps, [h('path', { d: 'M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6' })])
 
+const playIcon = () => h('svg', iconProps, [h('path', { d: 'M7 4l13 8-13 8z' })])
+
 function iconButton(icon: () => ReturnType<typeof h>, onClick: () => void, type?: 'error') {
   return h(
     NButton,
@@ -262,19 +264,24 @@ function iconButton(icon: () => ReturnType<typeof h>, onClick: () => void, type?
 }
 
 function actionsCell(row: CodeAssetItem) {
-  return h('div', { class: 'row-actions' }, [
-    iconButton(eyeIcon, () => openView(row)),
+  const buttons: ReturnType<typeof iconButton>[] = []
+  // 执行仅 Generator / Solver 有意义，放在最前，点击逻辑待实现
+  if (props.kind === 'generator' || props.kind === 'solver') {
+    buttons.push(iconButton(playIcon, () => undefined))
+  }
+  buttons.push(iconButton(eyeIcon, () => openView(row)))
+  buttons.push(
     iconButton(editIcon, () => openEdit(row)),
     h(
       NPopconfirm,
       { onPositiveClick: () => remove(row) },
       {
-        trigger: () =>
-          iconButton(trashIcon, () => undefined, 'error'),
+        trigger: () => iconButton(trashIcon, () => undefined, 'error'),
         default: () => t('codeAssets.deleteConfirm'),
       },
     ),
-  ])
+  )
+  return h('div', { class: 'row-actions' }, buttons)
 }
 
 const columns = computed<DataTableColumns<CodeAssetItem>>(() => {
