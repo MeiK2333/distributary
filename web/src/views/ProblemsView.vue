@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, h, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NDataTable, type DataTableColumns, type PaginationProps } from 'naive-ui'
+import { NAlert, NDataTable, type DataTableColumns, type PaginationProps } from 'naive-ui'
+import { RouterLink } from 'vue-router'
 import { listProblems, type ProblemBrief } from '@/api/problems'
 import { ApiError } from '@/api/request'
 import { useAuthModalStore } from '@/stores/authModal'
@@ -48,7 +49,12 @@ watch(
 
 const columns = computed<DataTableColumns<ProblemBrief>>(() => [
   { title: t('problems.displayId'), key: 'display_id', width: 120 },
-  { title: t('problems.columnTitle'), key: 'title' },
+  {
+    title: t('problems.columnTitle'),
+    key: 'title',
+    render: (row) =>
+      h(RouterLink, { to: { name: 'problem-detail', params: { displayId: row.display_id } } }, () => row.title),
+  },
 ])
 
 const pagination = computed<PaginationProps>(() => ({

@@ -20,6 +20,28 @@
     "loginRequired": "Please sign in to view problems",
     "errFallback": "Request failed, please try again later"
   },
+  "problem": {
+    "notFoundTitle": "Problem not found",
+    "notFoundDesc": "No problem with display id {id}",
+    "backToList": "Back to problems",
+    "copy": "Copy statement",
+    "copied": "Copied",
+    "description": "Description",
+    "inputFormat": "Input",
+    "outputFormat": "Output",
+    "hint": "Hint",
+    "emptyContent": "(empty)",
+    "timeLimit": "Time limit",
+    "timeLimitValue": "{ms} ms",
+    "memoryLimit": "Memory limit",
+    "memoryLimitValue": "{mib} MiB",
+    "judgeMode": "Judge mode",
+    "judgeStyle": "Judge style",
+    "mode_standard": "Standard",
+    "mode_special": "Special Judge",
+    "style_acm": "ACM",
+    "style_oi": "OI"
+  },
   "auth": {
     "loginTitle": "Sign in",
     "registerTitle": "Sign up",

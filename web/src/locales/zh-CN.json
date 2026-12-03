@@ -20,6 +20,28 @@
     "loginRequired": "请先登录后查看题目",
     "errFallback": "请求失败，请稍后重试"
   },
+  "problem": {
+    "notFoundTitle": "题目不存在",
+    "notFoundDesc": "未找到编号为 {id} 的题目",
+    "backToList": "返回题目列表",
+    "copy": "复制题面",
+    "copied": "已复制",
+    "description": "描述",
+    "inputFormat": "输入",
+    "outputFormat": "输出",
+    "hint": "提示",
+    "emptyContent": "（无内容）",
+    "timeLimit": "时间限制",
+    "timeLimitValue": "{ms} ms",
+    "memoryLimit": "内存限制",
+    "memoryLimitValue": "{mib} MiB",
+    "judgeMode": "判定方式",
+    "judgeStyle": "评测类型",
+    "mode_standard": "标准",
+    "mode_special": "Special Judge",
+    "style_acm": "ACM",
+    "style_oi": "OI"
+  },
   "auth": {
     "loginTitle": "登录",
     "registerTitle": "注册",
