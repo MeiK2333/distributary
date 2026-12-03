@@ -44,7 +44,7 @@
     "timeLimit": "时间限制",
     "timeLimitValue": "{ms} ms",
     "memoryLimit": "内存限制",
-    "memoryLimitValue": "{mib} MiB",
+    "memoryLimitValue": "{kib} KiB",
     "judgeMode": "判定方式",
     "judgeStyle": "评测类型",
     "format": "题面格式",
@@ -72,7 +72,8 @@
     "actions": "操作",
     "viewTitle": "查看数据：{name}",
     "deleteConfirm": "确定删除该测试点吗？",
-    "deleted": "已删除"
+    "deleted": "已删除",
+    "copied": "已复制"
   },
   "auth": {
     "loginTitle": "登录",

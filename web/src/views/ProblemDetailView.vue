@@ -32,6 +32,7 @@ import { ApiError } from '@/api/request'
 import { useAuthModalStore } from '@/stores/authModal'
 import StatementContent from '@/components/StatementContent.vue'
 import TestsPane from '@/components/TestsPane.vue'
+import CopyButton from '@/components/CopyButton.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -228,7 +229,7 @@ async function save() {
             <h1 class="statement-title">{{ form.title || t('problem.emptyContent') }}</h1>
             <p class="statement-limits">
               <span>{{ t('problem.timeLimitValue', { ms: form.time_limit }) }}</span>
-              <span>{{ t('problem.memoryLimitValue', { mib: form.memory_limit }) }}</span>
+              <span>{{ t('problem.memoryLimitValue', { kib: form.memory_limit }) }}</span>
             </p>
 
             <h2>{{ t('problem.description') }}</h2>
@@ -261,11 +262,17 @@ async function save() {
                 <h3 class="sample-title">{{ t('problem.sampleOf', { index: index + 1 }) }}</h3>
                 <div class="sample-table">
                   <div class="sample-cell">
-                    <div class="sample-cell-header">{{ t('problem.inputFormat') }}</div>
+                    <div class="sample-cell-header">
+                      <span>{{ t('problem.inputFormat') }}</span>
+                      <CopyButton :text="sample.input" />
+                    </div>
                     <pre class="sample-content">{{ sample.input }}</pre>
                   </div>
                   <div class="sample-cell">
-                    <div class="sample-cell-header">{{ t('problem.outputFormat') }}</div>
+                    <div class="sample-cell-header">
+                      <span>{{ t('problem.outputFormat') }}</span>
+                      <CopyButton :text="sample.output" />
+                    </div>
                     <pre class="sample-content">{{ sample.output }}</pre>
                   </div>
                 </div>
@@ -438,7 +445,10 @@ async function save() {
 }
 
 .sample-cell-header {
-  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 4px 12px;
   font-size: 13px;
   border-bottom: 1px solid var(--border);
   background: var(--bg);

@@ -23,6 +23,7 @@ import {
 } from '@/api/problems'
 import { ApiError } from '@/api/request'
 import { useAuthModalStore } from '@/stores/authModal'
+import CopyButton from '@/components/CopyButton.vue'
 
 const props = defineProps<{ displayId: string; judgeStyle: 'acm' | 'oi' }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -174,7 +175,18 @@ function actionsCell(row: TestItem) {
       NPopconfirm,
       { onPositiveClick: () => remove(row) },
       {
-        trigger: () => iconButton(trashIcon, () => undefined),
+        trigger: () =>
+          h(
+            NButton,
+            {
+              size: 'small',
+              quaternary: true,
+              circle: true,
+              type: 'error',
+              onClick: () => undefined,
+            },
+            { icon: trashIcon },
+          ),
         default: () => t('tests.deleteConfirm'),
       },
     ),
@@ -269,11 +281,17 @@ const pagination = computed<PaginationProps>(() => ({
     <n-spin v-if="viewLoading" size="large" style="display: block; margin: 32px 0" />
     <div v-else-if="viewContent" class="view-table">
       <div class="view-cell">
-        <div class="view-cell-header">{{ t('problem.inputFormat') }}</div>
+        <div class="view-cell-header">
+          <span>{{ t('problem.inputFormat') }}</span>
+          <CopyButton :text="viewContent.input" />
+        </div>
         <pre class="view-content">{{ viewContent.input }}</pre>
       </div>
       <div class="view-cell">
-        <div class="view-cell-header">{{ t('problem.outputFormat') }}</div>
+        <div class="view-cell-header">
+          <span>{{ t('problem.outputFormat') }}</span>
+          <CopyButton :text="viewContent.output" />
+        </div>
         <pre class="view-content">{{ viewContent.output }}</pre>
       </div>
     </div>
@@ -303,7 +321,10 @@ const pagination = computed<PaginationProps>(() => ({
 }
 
 .view-cell-header {
-  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 4px 12px;
   font-size: 13px;
   border-bottom: 1px solid var(--border);
   background: var(--bg);

@@ -44,7 +44,7 @@
     "timeLimit": "Time limit",
     "timeLimitValue": "{ms} ms",
     "memoryLimit": "Memory limit",
-    "memoryLimitValue": "{mib} MiB",
+    "memoryLimitValue": "{kib} KiB",
     "judgeMode": "Judge mode",
     "judgeStyle": "Judge style",
     "format": "Statement format",
@@ -72,7 +72,8 @@
     "actions": "Actions",
     "viewTitle": "View test: {name}",
     "deleteConfirm": "Delete this test?",
-    "deleted": "Deleted"
+    "deleted": "Deleted",
+    "copied": "Copied"
   },
   "auth": {
     "loginTitle": "Sign in",
