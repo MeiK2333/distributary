@@ -53,7 +53,11 @@ const columns = computed<DataTableColumns<ProblemBrief>>(() => [
     title: t('problems.columnTitle'),
     key: 'title',
     render: (row) =>
-      h(RouterLink, { to: { name: 'problem-detail', params: { displayId: row.display_id } } }, () => row.title),
+      h(
+        RouterLink,
+        { to: { name: 'problem-detail', params: { displayId: row.display_id } } },
+        () => row.title,
+      ),
   },
 ])
 

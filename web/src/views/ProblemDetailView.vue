@@ -23,6 +23,7 @@ import {
 } from '@/api/problems'
 import { ApiError } from '@/api/request'
 import { useAuthModalStore } from '@/stores/authModal'
+import StatementContent from '@/components/StatementContent.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -153,7 +154,9 @@ async function save() {
 <template>
   <n-spin v-if="loading" size="large" style="display: block; margin: 48px 0" />
   <template v-else>
-    <n-alert v-if="error" type="error" :show-icon="false" style="margin-bottom: 16px">{{ error }}</n-alert>
+    <n-alert v-if="error" type="error" :show-icon="false" style="margin-bottom: 16px">{{
+      error
+    }}</n-alert>
     <n-result
       v-else-if="notFound"
       status="404"
@@ -161,7 +164,9 @@ async function save() {
       :description="t('problem.notFoundDesc', { id: displayId })"
     >
       <template #footer>
-        <n-button @click="router.push({ name: 'problems' })">{{ t('problem.backToList') }}</n-button>
+        <n-button @click="router.push({ name: 'problems' })">{{
+          t('problem.backToList')
+        }}</n-button>
       </template>
     </n-result>
 
@@ -171,19 +176,28 @@ async function save() {
         <h1 class="statement-title">{{ form.title || t('problem.emptyContent') }}</h1>
 
         <h2>{{ t('problem.description') }}</h2>
-        <!-- html 格式为出题者自己填写的内容，直接渲染；markdown/latex/plain 第一版按纯文本展示 -->
-        <div v-if="problem.format === 'html'" class="statement-html" v-html="form.description" />
-        <p v-else class="statement-text">{{ form.description || t('problem.emptyContent') }}</p>
+        <StatementContent v-if="form.description" :content="form.description" :format="form.format" />
+        <p v-else class="statement-text">{{ t('problem.emptyContent') }}</p>
 
         <h2>{{ t('problem.inputFormat') }}</h2>
-        <p class="statement-text">{{ form.input_description || t('problem.emptyContent') }}</p>
+        <StatementContent
+          v-if="form.input_description"
+          :content="form.input_description"
+          :format="form.format"
+        />
+        <p v-else class="statement-text">{{ t('problem.emptyContent') }}</p>
 
         <h2>{{ t('problem.outputFormat') }}</h2>
-        <p class="statement-text">{{ form.output_description || t('problem.emptyContent') }}</p>
+        <StatementContent
+          v-if="form.output_description"
+          :content="form.output_description"
+          :format="form.format"
+        />
+        <p v-else class="statement-text">{{ t('problem.emptyContent') }}</p>
 
         <template v-if="form.hint">
           <h2>{{ t('problem.hint') }}</h2>
-          <p class="statement-text">{{ form.hint }}</p>
+          <StatementContent :content="form.hint" :format="form.format" />
         </template>
       </section>
 
@@ -204,12 +218,22 @@ async function save() {
 
           <div class="form-grid form-grid-3">
             <n-form-item :label="t('problem.timeLimit')">
-              <n-input-number v-model:value="form.time_limit" :min="1" :step="100" style="width: 100%">
+              <n-input-number
+                v-model:value="form.time_limit"
+                :min="1"
+                :step="100"
+                style="width: 100%"
+              >
                 <template #suffix>ms</template>
               </n-input-number>
             </n-form-item>
             <n-form-item :label="t('problem.memoryLimit')">
-              <n-input-number v-model:value="form.memory_limit" :min="1" :step="1024" style="width: 100%">
+              <n-input-number
+                v-model:value="form.memory_limit"
+                :min="1"
+                :step="1024"
+                style="width: 100%"
+              >
                 <template #suffix>KiB</template>
               </n-input-number>
             </n-form-item>
@@ -242,7 +266,9 @@ async function save() {
           </n-alert>
 
           <div class="editor-actions">
-            <n-button type="primary" :loading="saving" @click="save">{{ t('problem.save') }}</n-button>
+            <n-button type="primary" :loading="saving" @click="save">{{
+              t('problem.save')
+            }}</n-button>
             <span v-if="saved" class="saved-hint">{{ t('problem.saved') }}</span>
           </div>
         </n-form>
@@ -290,10 +316,6 @@ async function save() {
   white-space: pre-wrap;
   line-height: 1.7;
   margin: 0;
-}
-
-.statement-html :deep(img) {
-  max-width: 100%;
 }
 
 .form-grid {
