@@ -88,6 +88,22 @@
     "create": "建立",
     "cancel": "取消"
   },
+  "codeAssets": {
+    "language": "語言",
+    "code": "程式碼",
+    "updatedAt": "更新時間",
+    "createdAt": "建立時間",
+    "actions": "操作",
+    "add": "新增",
+    "edit": "編輯",
+    "deleteConfirm": "確定刪除該條記錄嗎？",
+    "deleted": "已刪除",
+    "created": "已建立",
+    "updated": "已儲存",
+    "languageRequired": "請選擇語言",
+    "save": "儲存",
+    "cancel": "取消"
+  },
   "auth": {
     "loginTitle": "登入",
     "registerTitle": "註冊",

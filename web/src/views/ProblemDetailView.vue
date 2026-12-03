@@ -32,6 +32,7 @@ import { ApiError } from '@/api/request'
 import { useAuthModalStore } from '@/stores/authModal'
 import StatementContent from '@/components/StatementContent.vue'
 import TestsPane from '@/components/TestsPane.vue'
+import CodeAssetPane from '@/components/CodeAssetPane.vue'
 import CopyButton from '@/components/CopyButton.vue'
 
 const route = useRoute()
@@ -396,6 +397,11 @@ async function save() {
           :judge-style="problem?.style ?? 'acm'"
           @changed="reloadSamples"
           @goto="activeTab = $event"
+        />
+        <CodeAssetPane
+          v-else-if="tab === 'generator' || tab === 'validator' || tab === 'checker'"
+          :display-id="problem?.display_id ?? ''"
+          :kind="tab"
         />
         <n-empty v-else :description="t('problem.tabPlaceholder')" style="padding: 48px 0" />
       </n-tab-pane>

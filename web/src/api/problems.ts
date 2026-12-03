@@ -138,3 +138,73 @@ export function updateTest(
     body: payload,
   })
 }
+
+// ---- Generator / Validator / Checker 共用的代码资源 ----
+
+export type CodeAssetKind = 'generator' | 'validator' | 'checker'
+
+export interface CodeAssetItem {
+  id: number
+  language: string
+  code: string
+  problem_id: number
+  created_at: string
+  updated_at: string
+}
+
+export interface CodeAssetPage {
+  items: CodeAssetItem[]
+  total: number
+  page: number
+  page_size: number
+}
+
+function assetUrl(displayId: string, kind: CodeAssetKind, itemId?: number): string {
+  const base = `/api/problems/${encodeURIComponent(displayId)}/${kind}`
+  return itemId === undefined ? base : `${base}/${itemId}`
+}
+
+export function listCodeAssets(
+  displayId: string,
+  kind: CodeAssetKind,
+  page: number,
+  pageSize: number,
+): Promise<CodeAssetPage> {
+  return request<CodeAssetPage>(`${assetUrl(displayId, kind)}?page=${page}&page_size=${pageSize}`)
+}
+
+export function getCodeAsset(
+  displayId: string,
+  kind: CodeAssetKind,
+  itemId: number,
+): Promise<CodeAssetItem> {
+  return request<CodeAssetItem>(assetUrl(displayId, kind, itemId))
+}
+
+export function createCodeAsset(
+  displayId: string,
+  kind: CodeAssetKind,
+  payload: { language: string; code: string },
+): Promise<CodeAssetItem> {
+  return request<CodeAssetItem>(assetUrl(displayId, kind), { method: 'POST', body: payload })
+}
+
+export function updateCodeAsset(
+  displayId: string,
+  kind: CodeAssetKind,
+  itemId: number,
+  payload: { language?: string; code?: string },
+): Promise<CodeAssetItem> {
+  return request<CodeAssetItem>(assetUrl(displayId, kind, itemId), {
+    method: 'PATCH',
+    body: payload,
+  })
+}
+
+export function deleteCodeAsset(
+  displayId: string,
+  kind: CodeAssetKind,
+  itemId: number,
+): Promise<void> {
+  return request<void>(assetUrl(displayId, kind, itemId), { method: 'DELETE' })
+}

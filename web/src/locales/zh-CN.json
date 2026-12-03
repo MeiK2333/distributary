@@ -88,6 +88,22 @@
     "create": "创建",
     "cancel": "取消"
   },
+  "codeAssets": {
+    "language": "语言",
+    "code": "代码",
+    "updatedAt": "更新时间",
+    "createdAt": "创建时间",
+    "actions": "操作",
+    "add": "新增",
+    "edit": "编辑",
+    "deleteConfirm": "确定删除该条记录吗？",
+    "deleted": "已删除",
+    "created": "已创建",
+    "updated": "已保存",
+    "languageRequired": "请选择语言",
+    "save": "保存",
+    "cancel": "取消"
+  },
   "auth": {
     "loginTitle": "登录",
     "registerTitle": "注册",

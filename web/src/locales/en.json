@@ -88,6 +88,22 @@
     "create": "Create",
     "cancel": "Cancel"
   },
+  "codeAssets": {
+    "language": "Language",
+    "code": "Code",
+    "updatedAt": "Updated at",
+    "createdAt": "Created at",
+    "actions": "Actions",
+    "add": "Add",
+    "edit": "Edit",
+    "deleteConfirm": "Delete this entry?",
+    "deleted": "Deleted",
+    "created": "Created",
+    "updated": "Saved",
+    "languageRequired": "Please select a language",
+    "save": "Save",
+    "cancel": "Cancel"
+  },
   "auth": {
     "loginTitle": "Sign in",
     "registerTitle": "Sign up",

@@ -120,6 +120,35 @@ class TestContentOut(BaseModel):
     output: str
 
 
+# Generator / Validator / Checker 三类代码资源共用同一结构
+class CodeAssetOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    language: str
+    code: str
+    problem_id: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class CodeAssetPage(BaseModel):
+    items: list[CodeAssetOut]
+    total: int
+    page: int
+    page_size: int
+
+
+class CodeAssetCreate(BaseModel):
+    language: str = Field(min_length=1, max_length=32)
+    code: str
+
+
+class CodeAssetUpdate(BaseModel):
+    language: str | None = Field(default=None, min_length=1, max_length=32)
+    code: str | None = None
+
+
 class UserCreate(BaseModel):
     username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     password: str = Field(min_length=6, max_length=128)

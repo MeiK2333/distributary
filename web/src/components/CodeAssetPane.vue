@@ -1,0 +1,340 @@
+<script setup lang="ts">
+import { computed, h, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import {
+  NButton,
+  NDataTable,
+  NForm,
+  NFormItem,
+  NInput,
+  NModal,
+  NPopconfirm,
+  NSelect,
+  useMessage,
+  type DataTableColumns,
+  type PaginationProps,
+} from 'naive-ui'
+import {
+  createCodeAsset,
+  deleteCodeAsset,
+  listCodeAssets,
+  updateCodeAsset,
+  type CodeAssetItem,
+  type CodeAssetKind,
+} from '@/api/problems'
+import { ApiError } from '@/api/request'
+import { useAuthModalStore } from '@/stores/authModal'
+import CopyButton from '@/components/CopyButton.vue'
+
+const props = defineProps<{ displayId: string; kind: CodeAssetKind }>()
+
+const { t } = useI18n()
+const message = useMessage()
+const authModalStore = useAuthModalStore()
+
+const items = ref<CodeAssetItem[]>([])
+const total = ref(0)
+const page = ref(1)
+const pageSize = ref(20)
+const loading = ref(false)
+
+async function load() {
+  if (!props.displayId) return
+  loading.value = true
+  try {
+    const data = await listCodeAssets(props.displayId, props.kind, page.value, pageSize.value)
+    items.value = data.items
+    total.value = data.total
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      message.error(t('problems.loginRequired'))
+      authModalStore.open('login')
+      return
+    }
+    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+  } finally {
+    loading.value = false
+  }
+}
+
+watch(() => [props.displayId, props.kind, page.value] as const, load, { immediate: true })
+
+watch(
+  () => authModalStore.modal,
+  (mode, prev) => {
+    if (prev !== null && mode === null) load()
+  },
+)
+
+function formatTime(value: string): string {
+  return new Date(value).toLocaleString()
+}
+
+// ---- 查看代码 ----
+
+const viewBox = ref<CodeAssetItem | null>(null)
+
+// ---- 编辑 / 新增共用表单 ----
+
+const showForm = ref(false)
+const editing = ref<CodeAssetItem | null>(null)
+const saving = ref(false)
+const form = reactive({ language: 'python', code: '' })
+
+const languageOptions = [
+  { label: 'Python', value: 'python' },
+  { label: 'C++', value: 'cpp' },
+  { label: 'Java', value: 'java' },
+]
+
+// 语言 key → 展示名
+function languageLabel(key: string): string {
+  const found = languageOptions.find((option) => option.value === key)
+  return found ? found.label : key
+}
+
+function openCreate() {
+  editing.value = null
+  form.language = 'python'
+  form.code = ''
+  showForm.value = true
+}
+
+function openEdit(row: CodeAssetItem) {
+  editing.value = row
+  form.language = row.language
+  form.code = row.code
+  showForm.value = true
+}
+
+async function submitForm() {
+  if (!form.language) {
+    message.error(t('codeAssets.languageRequired'))
+    return
+  }
+  saving.value = true
+  try {
+    if (editing.value) {
+      await updateCodeAsset(props.displayId, props.kind, editing.value.id, { ...form })
+      message.success(t('codeAssets.updated'))
+    } else {
+      await createCodeAsset(props.displayId, props.kind, { ...form })
+      message.success(t('codeAssets.created'))
+    }
+    showForm.value = false
+    await load()
+  } catch (err) {
+    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+  } finally {
+    saving.value = false
+  }
+}
+
+// ---- 删除 ----
+
+const deleting = ref(false)
+
+async function remove(row: CodeAssetItem) {
+  deleting.value = true
+  try {
+    await deleteCodeAsset(props.displayId, props.kind, row.id)
+    message.success(t('codeAssets.deleted'))
+    await load()
+  } catch (err) {
+    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+  } finally {
+    deleting.value = false
+  }
+}
+
+// 图标按钮的 svg 内容（与 TestsPane 一致的风格）
+const iconProps = {
+  viewBox: '0 0 24 24',
+  width: 16,
+  height: 16,
+  fill: 'none',
+  stroke: 'currentColor',
+  'stroke-width': 1.8,
+  'stroke-linecap': 'round' as const,
+  'stroke-linejoin': 'round' as const,
+  'aria-hidden': 'true',
+}
+
+const eyeIcon = () =>
+  h('svg', iconProps, [
+    h('path', { d: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z' }),
+    h('circle', { cx: 12, cy: 12, r: 3 }),
+  ])
+
+const editIcon = () =>
+  h('svg', iconProps, [
+    h('path', { d: 'M4 20h4L19 9l-4-4L4 16v4z' }),
+    h('path', { d: 'M13.5 6.5l4 4' }),
+  ])
+
+const trashIcon = () =>
+  h('svg', iconProps, [h('path', { d: 'M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6' })])
+
+function iconButton(icon: () => ReturnType<typeof h>, onClick: () => void, type?: 'error') {
+  return h(
+    NButton,
+    { size: 'small', quaternary: true, circle: true, type, onClick },
+    { icon },
+  )
+}
+
+function actionsCell(row: CodeAssetItem) {
+  return h('div', { class: 'row-actions' }, [
+    iconButton(eyeIcon, () => {
+      viewBox.value = row
+    }),
+    iconButton(editIcon, () => openEdit(row)),
+    h(
+      NPopconfirm,
+      { onPositiveClick: () => remove(row) },
+      {
+        trigger: () =>
+          iconButton(trashIcon, () => undefined, 'error'),
+        default: () => t('codeAssets.deleteConfirm'),
+      },
+    ),
+  ])
+}
+
+const columns = computed<DataTableColumns<CodeAssetItem>>(() => [
+  {
+    title: t('codeAssets.language'),
+    key: 'language',
+    width: 110,
+    render: (row) => languageLabel(row.language),
+  },
+  {
+    title: t('codeAssets.updatedAt'),
+    key: 'updated_at',
+    width: 170,
+    render: (row) => formatTime(row.updated_at),
+  },
+  {
+    title: t('codeAssets.createdAt'),
+    key: 'created_at',
+    width: 170,
+    render: (row) => formatTime(row.created_at),
+  },
+  {
+    title: t('codeAssets.actions'),
+    key: 'actions',
+    width: 130,
+    render: actionsCell,
+  },
+])
+
+const pagination = computed<PaginationProps>(() => ({
+  page: page.value,
+  pageSize: pageSize.value,
+  itemCount: total.value,
+  showSizePicker: true,
+  pageSizes: [10, 20, 50, 100],
+  prefix: ({ itemCount }) => t('problems.totalItems', { total: itemCount ?? 0 }),
+  onChange: (target: number) => {
+    page.value = target
+  },
+  onUpdatePageSize: (size: number) => {
+    pageSize.value = size
+    if (page.value !== 1) {
+      page.value = 1
+    } else {
+      load()
+    }
+  },
+}))
+</script>
+
+<template>
+  <div class="toolbar">
+    <n-button type="primary" size="small" @click="openCreate">
+      {{ t('codeAssets.add') }}
+    </n-button>
+  </div>
+  <n-data-table
+    :columns="columns"
+    :data="items"
+    :loading="loading"
+    :pagination="pagination"
+    remote
+  />
+  <n-modal
+    :show="viewBox !== null"
+    preset="card"
+    style="width: 720px"
+    @update:show="viewBox = null"
+  >
+    <template v-if="viewBox">
+      <div class="view-meta">
+        <span>{{ t('codeAssets.language') }}: {{ viewBox.language }}</span>
+        <CopyButton :text="viewBox.code" />
+      </div>
+      <pre class="view-content">{{ viewBox.code }}</pre>
+    </template>
+  </n-modal>
+  <n-modal
+    v-model:show="showForm"
+    preset="card"
+    style="width: 720px"
+    :title="editing ? t('codeAssets.edit') : t('codeAssets.add')"  >
+    <n-form label-placement="top">
+      <n-form-item :label="t('codeAssets.language')" required>
+        <n-select v-model:value="form.language" :options="languageOptions" />
+      </n-form-item>
+      <n-form-item :label="t('codeAssets.code')">
+        <n-input v-model:value="form.code" type="textarea" :rows="14" />
+      </n-form-item>
+    </n-form>
+    <div class="form-actions">
+      <n-button @click="showForm = false">{{ t('codeAssets.cancel') }}</n-button>
+      <n-button type="primary" :loading="saving" @click="submitForm">
+        {{ t('codeAssets.save') }}
+      </n-button>
+    </div>
+  </n-modal>
+</template>
+
+<style scoped>
+.toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+
+.row-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.view-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--fg-muted);
+}
+
+.view-content {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 480px;
+  overflow: auto;
+}
+
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+</style>
