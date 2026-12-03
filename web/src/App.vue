@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch, watchEffect } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
   NConfigProvider,
@@ -8,6 +8,8 @@ import {
   NButton,
   NDropdown,
   NModal,
+  NMenu,
+  type MenuOption,
   darkTheme,
   zhCN,
   zhTW,
@@ -24,6 +26,7 @@ import AuthForm from './components/AuthForm.vue'
 const authModalStore = useAuthModalStore()
 
 const route = useRoute()
+const router = useRouter()
 
 // localStorage 不触发响应式，跟随路由刷新登录状态
 const loggedIn = ref(!!getToken())
@@ -79,6 +82,22 @@ function logout() {
   clearToken()
   loggedIn.value = false
 }
+
+// 顶部导航菜单：key 即路由路径
+const menuOptions = computed<MenuOption[]>(() => [
+  { label: t('menu.home'), key: '/' },
+  { label: t('menu.problems'), key: '/problems' },
+])
+
+const activeMenu = computed(() => {
+  if (route.path === '/') return '/'
+  if (route.path.startsWith('/problems')) return '/problems'
+  return null
+})
+
+function onMenuSelect(key: string) {
+  router.push(key)
+}
 </script>
 
 <template>
@@ -87,10 +106,12 @@ function logout() {
       <header class="topbar">
         <div class="topbar-inner">
           <div class="topbar-left">
-            <nav class="nav">
-              <RouterLink class="nav-link" to="/">{{ t('menu.home') }}</RouterLink>
-              <RouterLink class="nav-link" to="/problems">{{ t('menu.problems') }}</RouterLink>
-            </nav>
+            <n-menu
+              mode="horizontal"
+              :options="menuOptions"
+              :value="activeMenu"
+              @update:value="onMenuSelect"
+            />
           </div>
           <div class="topbar-right">
             <n-dropdown
@@ -247,27 +268,6 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.nav {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-}
-
-.nav-link {
-  color: var(--fg-muted);
-  font-size: 14px;
-  text-decoration: none;
-  transition: color 0.15s;
-}
-
-.nav-link:hover {
-  color: var(--fg);
-}
-
-.nav-link.router-link-active {
-  color: var(--accent);
 }
 
 .theme-icon {

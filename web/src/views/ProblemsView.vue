@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, h, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NDataTable, useMessage, type DataTableColumns, type PaginationProps } from 'naive-ui'
-import { RouterLink } from 'vue-router'
+import { NA, NDataTable, useMessage, type DataTableColumns, type PaginationProps } from 'naive-ui'
+import { useRouter } from 'vue-router'
 import { listProblems, type ProblemBrief } from '@/api/problems'
 import { ApiError } from '@/api/request'
 import { useAuthModalStore } from '@/stores/authModal'
@@ -10,6 +10,7 @@ import { useAuthModalStore } from '@/stores/authModal'
 const { t } = useI18n()
 const message = useMessage()
 const authModalStore = useAuthModalStore()
+const router = useRouter()
 
 const items = ref<ProblemBrief[]>([])
 const total = ref(0)
@@ -51,12 +52,22 @@ const columns = computed<DataTableColumns<ProblemBrief>>(() => [
   {
     title: t('problems.columnTitle'),
     key: 'title',
-    render: (row) =>
-      h(
-        RouterLink,
-        { to: { name: 'problem-detail', params: { displayId: row.display_id } } },
+    render: (row) => {
+      const route = router.resolve({ name: 'problem-detail', params: { displayId: row.display_id } })
+      return h(
+        NA,
+        {
+          href: route.href,
+          // 左键走路由跳转，不整页刷新；保留 href 以便中键 / 新标签打开
+          onClick: (e: MouseEvent) => {
+            e.preventDefault()
+            router.push(route)
+          },
+          style: 'text-decoration: none',
+        },
         () => row.title,
-      ),
+      )
+    },
   },
 ])
 
