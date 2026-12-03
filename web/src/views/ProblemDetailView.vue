@@ -1,19 +1,26 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
   NAlert,
   NButton,
-  NCard,
-  NDescriptions,
-  NDescriptionsItem,
-  NPageHeader,
+  NForm,
+  NFormItem,
+  NInput,
+  NInputNumber,
   NResult,
-  NTag,
+  NSelect,
   NSpin,
 } from 'naive-ui'
-import { getProblem, type ProblemDetail } from '@/api/problems'
+import {
+  getProblem,
+  updateProblem,
+  type DisplayFormat,
+  type JudgeMode,
+  type JudgeStyle,
+  type ProblemDetail,
+} from '@/api/problems'
 import { ApiError } from '@/api/request'
 import { useAuthModalStore } from '@/stores/authModal'
 
@@ -63,12 +70,84 @@ watch(
 
 watch(displayId, load, { immediate: true })
 
-const timeLimitLabel = computed(() =>
-  problem.value ? t('problem.timeLimitValue', { ms: problem.value.time_limit }) : '',
+// ---- 编辑表单 ----
+
+const form = reactive({
+  display_id: '',
+  title: '',
+  description: '',
+  input_description: '',
+  output_description: '',
+  hint: '',
+  time_limit: 1000,
+  memory_limit: 65536,
+  format: 'markdown' as DisplayFormat,
+  mode: 'standard' as JudgeMode,
+  style: 'acm' as JudgeStyle,
+})
+
+// 数据加载后把当前值同步进表单；仅当表单无未保存修改时覆盖
+function syncForm(p: ProblemDetail) {
+  form.display_id = p.display_id
+  form.title = p.title
+  form.description = p.description
+  form.input_description = p.input_description
+  form.output_description = p.output_description
+  form.hint = p.hint
+  form.time_limit = p.time_limit
+  form.memory_limit = p.memory_limit
+  form.format = p.format
+  form.mode = p.mode
+  form.style = p.style
+}
+
+watch(problem, (p) => {
+  if (p) syncForm(p)
+})
+
+const formatOptions = computed(() =>
+  (['html', 'markdown', 'plain', 'latex'] as const).map((value) => ({
+    value,
+    label: t(`problem.format_${value}`),
+  })),
 )
-const memoryLimitLabel = computed(() =>
-  problem.value ? t('problem.memoryLimitValue', { mib: (problem.value.memory_limit / 1024).toFixed(0) }) : '',
+const modeOptions = computed(() =>
+  (['standard', 'special'] as const).map((value) => ({ value, label: t(`problem.mode_${value}`) })),
 )
+const styleOptions = computed(() =>
+  (['acm', 'oi'] as const).map((value) => ({ value, label: t(`problem.style_${value}`) })),
+)
+
+const saving = ref(false)
+const saveError = ref('')
+const saved = ref(false)
+let savedTimer: number | undefined
+
+async function save() {
+  if (!problem.value || saving.value) return
+  saving.value = true
+  saveError.value = ''
+  saved.value = false
+  window.clearTimeout(savedTimer)
+  const prevDisplayId = problem.value.display_id
+  try {
+    const updated = await updateProblem(prevDisplayId, { ...form })
+    problem.value = updated
+    syncForm(updated)
+    saved.value = true
+    savedTimer = window.setTimeout(() => {
+      saved.value = false
+    }, 2000)
+    // display_id 变了则同步路由，保证刷新 / 分享链接仍有效
+    if (updated.display_id !== prevDisplayId) {
+      router.replace({ name: 'problem-detail', params: { displayId: updated.display_id } })
+    }
+  } catch (err) {
+    saveError.value = err instanceof ApiError ? err.message : t('problems.errFallback')
+  } finally {
+    saving.value = false
+  }
+}
 </script>
 
 <template>
@@ -86,48 +165,168 @@ const memoryLimitLabel = computed(() =>
       </template>
     </n-result>
 
-    <template v-else-if="problem">
-      <n-page-header :title="problem.title" :subtitle="problem.display_id" style="margin-bottom: 16px" />
+    <div v-else-if="problem" class="detail-layout">
+      <!-- 左栏：题面展示（随右侧编辑实时更新） -->
+      <section class="statement">
+        <h1 class="statement-title">{{ form.title || t('problem.emptyContent') }}</h1>
 
-      <n-descriptions :column="2" size="small" label-placement="left" bordered style="margin-bottom: 16px">
-        <n-descriptions-item :label="t('problem.timeLimit')">{{ timeLimitLabel }}</n-descriptions-item>
-        <n-descriptions-item :label="t('problem.memoryLimit')">{{ memoryLimitLabel }}</n-descriptions-item>
-        <n-descriptions-item :label="t('problem.judgeMode')">
-          <n-tag size="small">{{ t(`problem.mode_${problem.mode}`) }}</n-tag>
-        </n-descriptions-item>
-        <n-descriptions-item :label="t('problem.judgeStyle')">
-          <n-tag size="small">{{ t(`problem.style_${problem.style}`) }}</n-tag>
-        </n-descriptions-item>
-      </n-descriptions>
-
-      <n-card :title="t('problem.description')" style="margin-bottom: 16px">
+        <h2>{{ t('problem.description') }}</h2>
         <!-- html 格式为出题者自己填写的内容，直接渲染；markdown/latex/plain 第一版按纯文本展示 -->
-        <div v-if="problem.format === 'html'" class="problem-html" v-html="problem.description" />
-        <div v-else class="problem-text">{{ problem.description || t('problem.emptyContent') }}</div>
-      </n-card>
+        <div v-if="problem.format === 'html'" class="statement-html" v-html="form.description" />
+        <p v-else class="statement-text">{{ form.description || t('problem.emptyContent') }}</p>
 
-      <n-card :title="t('problem.inputFormat')" style="margin-bottom: 16px">
-        <div class="problem-text">{{ problem.input_description || t('problem.emptyContent') }}</div>
-      </n-card>
+        <h2>{{ t('problem.inputFormat') }}</h2>
+        <p class="statement-text">{{ form.input_description || t('problem.emptyContent') }}</p>
 
-      <n-card :title="t('problem.outputFormat')" style="margin-bottom: 16px">
-        <div class="problem-text">{{ problem.output_description || t('problem.emptyContent') }}</div>
-      </n-card>
+        <h2>{{ t('problem.outputFormat') }}</h2>
+        <p class="statement-text">{{ form.output_description || t('problem.emptyContent') }}</p>
 
-      <n-card v-if="problem.hint" :title="t('problem.hint')">
-        <div class="problem-text">{{ problem.hint }}</div>
-      </n-card>
-    </template>
+        <template v-if="form.hint">
+          <h2>{{ t('problem.hint') }}</h2>
+          <p class="statement-text">{{ form.hint }}</p>
+        </template>
+      </section>
+
+      <!-- 分割线 -->
+      <div class="divider" aria-hidden="true" />
+
+      <!-- 右栏：编辑表单 -->
+      <section class="editor">
+        <n-form label-placement="top" size="small">
+          <div class="form-grid">
+            <n-form-item :label="t('problems.displayId')">
+              <n-input v-model:value="form.display_id" />
+            </n-form-item>
+            <n-form-item :label="t('problems.columnTitle')">
+              <n-input v-model:value="form.title" />
+            </n-form-item>
+          </div>
+
+          <div class="form-grid form-grid-3">
+            <n-form-item :label="t('problem.timeLimit')">
+              <n-input-number v-model:value="form.time_limit" :min="1" :step="100" style="width: 100%">
+                <template #suffix>ms</template>
+              </n-input-number>
+            </n-form-item>
+            <n-form-item :label="t('problem.memoryLimit')">
+              <n-input-number v-model:value="form.memory_limit" :min="1" :step="1024" style="width: 100%">
+                <template #suffix>KiB</template>
+              </n-input-number>
+            </n-form-item>
+            <n-form-item :label="t('problem.format')">
+              <n-select v-model:value="form.format" :options="formatOptions" />
+            </n-form-item>
+            <n-form-item :label="t('problem.judgeMode')">
+              <n-select v-model:value="form.mode" :options="modeOptions" />
+            </n-form-item>
+            <n-form-item :label="t('problem.judgeStyle')">
+              <n-select v-model:value="form.style" :options="styleOptions" />
+            </n-form-item>
+          </div>
+
+          <n-form-item :label="t('problem.description')">
+            <n-input v-model:value="form.description" type="textarea" :rows="4" />
+          </n-form-item>
+          <n-form-item :label="t('problem.inputFormat')">
+            <n-input v-model:value="form.input_description" type="textarea" :rows="3" />
+          </n-form-item>
+          <n-form-item :label="t('problem.outputFormat')">
+            <n-input v-model:value="form.output_description" type="textarea" :rows="3" />
+          </n-form-item>
+          <n-form-item :label="t('problem.hint')">
+            <n-input v-model:value="form.hint" type="textarea" :rows="2" />
+          </n-form-item>
+
+          <n-alert v-if="saveError" type="error" :show-icon="false" style="margin-bottom: 12px">
+            {{ saveError }}
+          </n-alert>
+
+          <div class="editor-actions">
+            <n-button type="primary" :loading="saving" @click="save">{{ t('problem.save') }}</n-button>
+            <span v-if="saved" class="saved-hint">{{ t('problem.saved') }}</span>
+          </div>
+        </n-form>
+      </section>
+    </div>
   </template>
 </template>
 
 <style scoped>
-.problem-text {
-  white-space: pre-wrap;
-  line-height: 1.7;
+.detail-layout {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
 }
 
-.problem-html :deep(img) {
+.statement {
+  flex: 3;
+  min-width: 0;
+}
+
+.editor {
+  flex: 2;
+  min-width: 0;
+}
+
+.divider {
+  align-self: stretch;
+  width: 1px;
+  background: var(--border);
+  flex: none;
+}
+
+.statement-title {
+  text-align: center;
+  font-size: 24px;
+  margin: 0 0 20px;
+}
+
+.statement h2 {
+  font-size: 16px;
+  margin: 20px 0 8px;
+}
+
+.statement-text {
+  white-space: pre-wrap;
+  line-height: 1.7;
+  margin: 0;
+}
+
+.statement-html :deep(img) {
   max-width: 100%;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0 16px;
+}
+
+.form-grid-3 {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+.editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.saved-hint {
+  color: var(--accent);
+  font-size: 13px;
+}
+
+/* 窄屏退化为单列，分割线转为水平 */
+@media (max-width: 900px) {
+  .detail-layout {
+    flex-direction: column;
+  }
+
+  .divider {
+    width: auto;
+    height: 1px;
+    align-self: stretch;
+  }
 }
 </style>
