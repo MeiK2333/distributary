@@ -1,9 +1,3 @@
-"""api / worker 共享配置。
-
-统一使用 ``DISTRIBUTUTARY_`` 前缀的环境变量，可从项目根目录的 ``.env`` 读取；
-worker（celery）侧后续迁移到该配置时保持同名变量。
-"""
-
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -26,6 +20,10 @@ class Settings(BaseSettings):
     # Celery（与 worker/app.py 的默认值保持一致）
     broker_url: str = "redis://127.0.0.1:6379/0"
     result_backend: str = "redis://127.0.0.1:6379/1"
+
+    # JWT 认证：secret 生产环境必须覆盖，过期时间单位为小时
+    jwt_secret: str = "dev-secret-change-me-with-a-long-random-value"
+    jwt_expire_hours: int = 24
 
 
 settings = Settings()

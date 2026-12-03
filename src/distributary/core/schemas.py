@@ -1,5 +1,3 @@
-"""Pydantic schema：请求 / 响应模型，api 与 worker 共享。"""
-
 from datetime import datetime
 from typing import Literal
 
@@ -41,6 +39,7 @@ class ProblemOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    user_id: int
     display_id: str
     title: str
     description: str
@@ -54,3 +53,27 @@ class ProblemOut(BaseModel):
     style: JudgeStyle
     created_at: datetime
     updated_at: datetime
+
+
+class UserCreate(BaseModel):
+    username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    password: str = Field(min_length=8, max_length=128)
+
+
+class UserLogin(BaseModel):
+    username: str
+    password: str
+
+
+class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    username: str
+    created_at: datetime
+
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+    expires_at: datetime

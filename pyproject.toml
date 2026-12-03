@@ -8,10 +8,12 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "bcrypt>=4",
     "celery[redis]>=5.5",
     "fastapi>=0.165.0",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.3",
+    "pyjwt>=2.15.1",
     "river-sandbox>=0.1.2,<0.2",
     "sqlalchemy>=2.1.9",
     "uvicorn[standard]>=0.55.0",

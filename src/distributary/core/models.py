@@ -1,10 +1,4 @@
-"""DB 模型。
-
-出题平台的核心实体从 Problem 开始，后续按需补充测试数据、评测记录等表。
-新建模型一律继承 ``TimestampMixin``，自动获得 created_at / updated_at。
-"""
-
-from sqlalchemy import String, Text
+from sqlalchemy import ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from distributary.core.db import Base, TimestampMixin
@@ -12,8 +6,10 @@ from distributary.core.db import Base, TimestampMixin
 
 class Problem(TimestampMixin, Base):
     __tablename__ = "problems"
+    __table_args__ = (UniqueConstraint("user_id", "display_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     display_id: Mapped[str] = mapped_column(String(64), index=True)
     title: Mapped[str] = mapped_column(String(128))
     description: Mapped[str] = mapped_column(Text, default="")
@@ -29,3 +25,11 @@ class Problem(TimestampMixin, Base):
     mode: Mapped[str] = mapped_column(String(16), default="standard")
     # acm / oi
     style: Mapped[str] = mapped_column(String(16), default="acm")
+
+
+class User(TimestampMixin, Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(128))
