@@ -20,7 +20,6 @@ import {
 } from 'naive-ui'
 import {
   getProblem,
-  listCodeAssets,
   listSamples,
   updateProblem,
   type DisplayFormat,
@@ -104,7 +103,6 @@ async function load() {
   try {
     problem.value = await getProblem(displayId.value)
     samples.value = await listSamples(displayId.value)
-    await reloadSolverStatus()
   } catch (err) {
     problem.value = null
     samples.value = []
@@ -133,19 +131,8 @@ async function reloadSamples() {
   }
 }
 
-// 是否存在标记为标程的 Solver；Generator 面板的执行按钮依赖该状态
-// Solver 数量极少，整页取回判断即可
-const hasStandardSolver = ref(false)
-
-async function reloadSolverStatus() {
-  if (!problem.value) return
-  try {
-    const data = await listCodeAssets(problem.value.display_id, 'solver', 1, 100)
-    hasStandardSolver.value = data.items.some((item) => item.standard)
-  } catch {
-    // 失败时保留旧状态
-  }
-}
+// Generator 的一次执行结束后刷新 Tests 列表
+const testsVersion = ref(0)
 
 // 登录框关闭（含登录成功）后若已持有 token，则重新加载
 watch(
@@ -431,6 +418,7 @@ async function save() {
           v-if="tab === 'tests'"
           :display-id="problem?.display_id ?? ''"
           :judge-style="problem?.style ?? 'acm'"
+          :refresh-token="testsVersion"
           @changed="reloadSamples"
           @goto="activeTab = $event"
         />
@@ -438,8 +426,7 @@ async function save() {
           v-else-if="tab !== 'attachments'"
           :display-id="problem?.display_id ?? ''"
           :kind="tab"
-          :has-standard-solver="hasStandardSolver"
-          @changed="reloadSolverStatus"
+          @changed="testsVersion++"
         />
         <n-empty v-else :description="t('problem.tabPlaceholder')" style="padding: 48px 0" />
       </n-tab-pane>

@@ -159,7 +159,8 @@ SOLVER_EXPECTED_VALUES: frozenset[str] = frozenset(
     v.value for v in Verdict if v not in (Verdict.COMPILE_ERROR, Verdict.SYSTEM_ERROR)
 )
 
-SolverRunStatus = Literal["pending", "running", "done", "error"]
+# Solver / Generator 执行的通用状态
+RunStatus = Literal["pending", "running", "done", "error"]
 
 
 class SolverTestResult(BaseModel):
@@ -185,7 +186,7 @@ class SolverRunBrief(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    status: SolverRunStatus
+    status: RunStatus
     ok: bool | None
     build_status: Verdict | None
     updated_at: datetime
@@ -197,7 +198,7 @@ class SolverRunOut(BaseModel):
     id: int
     solver_id: int
     problem_id: int
-    status: SolverRunStatus
+    status: RunStatus
     ok: bool | None
     build_status: Verdict | None
     build_log: str
@@ -232,6 +233,79 @@ class SolverCreate(CodeAssetCreate):
 class SolverUpdate(CodeAssetUpdate):
     standard: bool | None = None
     expected: str | None = Field(default=None, min_length=1)
+
+
+class GeneratorCase(BaseModel):
+    # 传给 generator 的命令行参数（seed 由平台追加在末位）
+    args: str = Field(default="", max_length=1024)
+    # 留空则由后端随机补齐
+    seed: int | None = Field(default=None, ge=0, lt=1 << 31)
+
+
+class GeneratorRunCreate(BaseModel):
+    cases: list[GeneratorCase] = Field(min_length=1, max_length=100)
+
+
+class GeneratorCaseResult(BaseModel):
+    index: int
+    args: str
+    seed: int
+    verdict: Verdict
+    # 成功时生成的 Test.id
+    test_id: int | None = None
+    in_size: int = 0
+    # wall
+    time_ms: int
+    cpu_time_ms: int
+    memory_bytes: int
+    exit_code: int | None = None
+    signal: int | None = None
+    # river 的 error
+    message: str = ""
+    # 前 8 KiB
+    stderr: str = ""
+
+
+class GeneratorRunBrief(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    status: RunStatus
+    ok: bool | None
+    build_status: Verdict | None
+    updated_at: datetime
+
+
+class GeneratorRunOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    generator_id: int
+    problem_id: int
+    status: RunStatus
+    ok: bool | None
+    build_status: Verdict | None
+    build_log: str
+    build_time_ms: int
+    build_memory_bytes: int
+    error: str
+    # seed 补齐后的实际请求
+    cases: list[GeneratorCase]
+    results: list[GeneratorCaseResult]
+    created_at: datetime
+    updated_at: datetime
+
+
+class GeneratorOut(CodeAssetOut):
+    # 最近一次执行；由视图按 last_run_id 查出后填入
+    last_run: GeneratorRunBrief | None = None
+
+
+class GeneratorPage(BaseModel):
+    items: list[GeneratorOut]
+    total: int
+    page: int
+    page_size: int
 
 
 class UserCreate(BaseModel):

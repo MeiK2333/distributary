@@ -7,14 +7,17 @@ import {
   NCollapse,
   NCollapseItem,
   NDataTable,
+  NDynamicInput,
   NForm,
   NFormItem,
+  NInput,
+  NInputNumber,
   NModal,
   NPopconfirm,
   NSelect,
+  NSpin,
   NSwitch,
   NTag,
-  NTooltip,
   useMessage,
   type DataTableColumns,
   type PaginationProps,
@@ -23,13 +26,19 @@ import {
 import {
   createCodeAsset,
   deleteCodeAsset,
+  getGeneratorRun,
   getSolverRun,
+  getTestContent,
   listCodeAssets,
   listTests,
+  startGeneratorRun,
   startSolverRun,
   updateCodeAsset,
   type CodeAssetItem,
   type CodeAssetKind,
+  type GeneratorCase,
+  type GeneratorCaseResult,
+  type GeneratorRun,
   type SolverRun,
   type SolverRunBrief,
   type SolverTestResult,
@@ -44,10 +53,9 @@ const CodeEditor = defineAsyncComponent(() => import('./code-editor/CodeEditor.v
 const props = defineProps<{
   displayId: string
   kind: CodeAssetKind
-  /** 是否存在标记为标程的 Solver；Generator 的执行按钮依赖它置灰 */
-  hasStandardSolver?: boolean
 }>()
 
+// Generator 的一次执行结束；父组件据此刷新 Tests
 const emit = defineEmits<{ changed: [] }>()
 
 const { t } = useI18n()
@@ -99,6 +107,12 @@ function formatTime(value: string): string {
   return new Date(value).toLocaleString()
 }
 
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MiB`
+}
+
 // ---- 查看代码 ----
 
 // 显隐与数据分开：关闭只收起 showView，离场动画期间内容仍在；viewBox 在动画结束后再清
@@ -129,6 +143,9 @@ const form = reactive({
 })
 
 const isSolver = computed(() => props.kind === 'solver')
+const isGenerator = computed(() => props.kind === 'generator')
+// 仅 Generator / Solver 支持执行
+const isRunnable = computed(() => isSolver.value || isGenerator.value)
 
 // OJ 判定全称，与 distributary.core.verdict.Verdict 的取值一致
 // COMPILE_ERROR / SYSTEM_ERROR 对 solver 没有意义，不作为期望结果
@@ -214,8 +231,6 @@ async function submitForm() {
       message.success(t('codeAssets.created'))
     }
     showForm.value = false
-    // solver 增删改会影响标程状态，通知父组件刷新
-    if (isSolver.value) emit('changed')
     await load()
   } catch (err) {
     message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
@@ -240,16 +255,17 @@ async function updateField(row: CodeAssetItem, field: 'standard', value: boolean
         if (other.id !== row.id) other.standard = false
       }
     }
-    emit('changed')
   } catch (err) {
     row.standard = prev
     message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
   }
 }
 
-// ---- 执行（仅 solver）：触发、轮询、结果 ----
+// ---- 执行（仅 generator / solver）：触发、轮询、结果 ----
 
-const runs = ref<Record<number, SolverRun>>({})
+type Run = SolverRun | GeneratorRun
+
+const runs = ref<Record<number, Run>>({})
 const triggering = ref<Record<number, boolean>>({})
 const testTotal = ref(0)
 const timers = new Map<number, number>()
@@ -257,40 +273,46 @@ const timers = new Map<number, number>()
 const isActive = (run: SolverRunBrief | undefined | null) =>
   run?.status === 'pending' || run?.status === 'running'
 
-function stopPoll(solverId: number) {
-  const timer = timers.get(solverId)
+function stopPoll(id: number) {
+  const timer = timers.get(id)
   if (timer !== undefined) {
     window.clearInterval(timer)
-    timers.delete(solverId)
+    timers.delete(id)
   }
 }
 
 onUnmounted(() => timers.forEach((timer) => window.clearInterval(timer)))
 
-async function loadRun(solverId: number, runId: number): Promise<SolverRun | undefined> {
+async function loadRun(id: number, runId: number): Promise<Run | undefined> {
   try {
-    const run = await getSolverRun(props.displayId, solverId, runId)
-    runs.value[solverId] = run
+    const run = isGenerator.value
+      ? await getGeneratorRun(props.displayId, id, runId)
+      : await getSolverRun(props.displayId, id, runId)
+    runs.value[id] = run
     return run
   } catch {
-    stopPoll(solverId)
+    stopPoll(id)
     return undefined
   }
 }
 
-function poll(solverId: number, runId: number) {
-  stopPoll(solverId)
+function poll(id: number, runId: number) {
+  stopPoll(id)
   const tick = async () => {
-    const run = await loadRun(solverId, runId)
-    if (run && !isActive(run)) stopPoll(solverId)
+    const run = await loadRun(id, runId)
+    if (run && !isActive(run)) {
+      stopPoll(id)
+      // Generator 跑完后 Tests 多了新测试点，通知父组件刷新
+      if (isGenerator.value) emit('changed')
+    }
   }
   void tick()
-  timers.set(solverId, window.setInterval(tick, 1000))
+  timers.set(id, window.setInterval(tick, 1000))
 }
 
 // 列表刷新后按 last_run 恢复：仍在活动的继续轮询，已结束的取一次完整结果用于摘要
 function syncRuns() {
-  if (!isSolver.value) return
+  if (!isRunnable.value) return
   for (const row of items.value) {
     const brief = row.last_run
     if (runs.value[row.id]?.id === brief?.id) continue
@@ -302,11 +324,14 @@ function syncRuns() {
   }
 }
 
-async function runSolver(row: CodeAssetItem) {
+async function startRun(row: CodeAssetItem) {
   triggering.value[row.id] = true
   try {
-    const run = await startSolverRun(props.displayId, row.id)
+    const run = isGenerator.value
+      ? await startGeneratorRun(props.displayId, row.id, cases.value)
+      : await startSolverRun(props.displayId, row.id)
     runs.value[row.id] = run
+    showRun.value = false
     showResult.value = false
     poll(row.id, run.id)
   } catch (err) {
@@ -316,6 +341,19 @@ async function runSolver(row: CodeAssetItem) {
     triggering.value[row.id] = false
   }
 }
+
+// Generator 先在弹窗里编辑 cases（参数 + seed）再触发
+const showRun = ref(false)
+const runRow = ref<CodeAssetItem | null>(null)
+const cases = ref<GeneratorCase[]>([])
+
+function openRun(row: CodeAssetItem) {
+  runRow.value = row
+  cases.value = [{ args: '', seed: null }]
+  showRun.value = true
+}
+
+const createCase = (): GeneratorCase => ({ args: '', seed: null })
 
 const showResult = ref(false)
 const resultRow = ref<CodeAssetItem | null>(null)
@@ -327,23 +365,28 @@ function openResult(row: CodeAssetItem) {
   if (!runs.value[row.id] && row.last_run) void loadRun(row.id, row.last_run.id)
 }
 
-const runOf = (row: CodeAssetItem): SolverRunBrief | SolverRun | undefined =>
+const runOf = (row: CodeAssetItem): SolverRunBrief | Run | undefined =>
   runs.value[row.id] ?? row.last_run ?? undefined
 
-function runStatusText(run: SolverRunBrief | SolverRun): string {
-  const results = 'results' in run ? run.results : []
+function runStatusText(run: SolverRunBrief | Run): string {
+  const results: (SolverTestResult | GeneratorCaseResult)[] = 'results' in run ? run.results : []
   if (run.status === 'pending') return t('codeAssets.runPending')
   if (run.status === 'running') {
+    const total = 'cases' in run ? run.cases.length : testTotal.value
     return results.length === 0 && !run.build_status
       ? t('codeAssets.runBuilding')
-      : t('codeAssets.runRunning', { done: results.length, total: testTotal.value })
+      : t('codeAssets.runRunning', { done: results.length, total })
   }
   if (run.status === 'error') return t('codeAssets.runError')
   if (run.build_status === 'COMPILE_ERROR') return t('codeAssets.runBuildFailed')
-  return `${run.ok ? '✓' : '✗'} ${results.filter((r) => r.matched).length}/${results.length}`
+  // Solver 看是否符合预期，Generator 看是否成功生成
+  const passed = results.filter((r) =>
+    'matched' in r ? r.matched : r.verdict === 'ACCEPTED',
+  ).length
+  return `${run.ok ? '✓' : '✗'} ${passed}/${results.length}`
 }
 
-function runStatusType(run: SolverRunBrief | SolverRun): 'info' | 'success' | 'error' {
+function runStatusType(run: SolverRunBrief | Run): 'info' | 'success' | 'error' {
   if (isActive(run)) return 'info'
   return run.status === 'done' && run.ok ? 'success' : 'error'
 }
@@ -406,6 +449,68 @@ const resultColumns = computed<DataTableColumns<SolverTestResult>>(() => [
   },
 ])
 
+// Generator 每个 case 一行：seed / 参数 / 判定 / 用时 / 内存 / 输入大小
+const caseColumns = computed<DataTableColumns<GeneratorCaseResult>>(() => [
+  { title: t('codeAssets.genSeed'), key: 'seed', width: 120 },
+  { title: t('codeAssets.genArgs'), key: 'args', minWidth: 120, ellipsis: { tooltip: true } },
+  {
+    title: t('codeAssets.verdict'),
+    key: 'verdict',
+    width: 210,
+    render: (row) =>
+      h(
+        NTag,
+        { size: 'small', type: expectedTagType[row.verdict] ?? 'default' },
+        {
+          default: () => row.verdict,
+        },
+      ),
+  },
+  { title: t('codeAssets.cpuMs'), key: 'cpu_time_ms', width: 90 },
+  { title: t('codeAssets.wallMs'), key: 'time_ms', width: 90 },
+  {
+    title: t('codeAssets.memoryKiB'),
+    key: 'memory_bytes',
+    width: 110,
+    render: (row) => Math.round(row.memory_bytes / 1024),
+  },
+  {
+    title: t('codeAssets.inSize'),
+    key: 'in_size',
+    width: 100,
+    render: (row) => formatSize(row.in_size),
+  },
+  {
+    title: t('codeAssets.actions'),
+    key: 'actions',
+    width: 70,
+    render: (row) => {
+      const testId = row.test_id
+      return testId === null ? '—' : iconButton(eyeIcon, () => void openInput(testId))
+    },
+  },
+])
+
+// ---- 查看某个 case 生成的输入 ----
+
+const showInput = ref(false)
+const inputLoading = ref(false)
+const inputText = ref('')
+
+async function openInput(testId: number) {
+  inputText.value = ''
+  inputLoading.value = true
+  showInput.value = true
+  try {
+    inputText.value = (await getTestContent(props.displayId, testId)).input
+  } catch (err) {
+    showInput.value = false
+    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+  } finally {
+    inputLoading.value = false
+  }
+}
+
 // ---- 删除 ----
 
 const deleting = ref(false)
@@ -415,7 +520,6 @@ async function remove(row: CodeAssetItem) {
   try {
     await deleteCodeAsset(props.displayId, props.kind, row.id)
     message.success(t('codeAssets.deleted'))
-    if (isSolver.value) emit('changed')
     await load()
   } catch (err) {
     message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
@@ -469,26 +573,17 @@ function iconButton(
 
 function actionsCell(row: CodeAssetItem) {
   const buttons: ReturnType<typeof iconButton>[] = []
-  // 执行仅 Generator / Solver 有意义，放在最前；无标程时置灰并提示原因
-  if (props.kind === 'generator' || props.kind === 'solver') {
-    const runDisabled = props.kind === 'generator' && !props.hasStandardSolver
-    const running = props.kind === 'solver' && (triggering.value[row.id] || isActive(runOf(row)))
-    const runButton = iconButton(
-      playIcon,
-      () => (props.kind === 'solver' ? void runSolver(row) : undefined),
-      undefined,
-      runDisabled || running,
+  // 执行仅 Generator / Solver 有意义，放在最前
+  if (isRunnable.value) {
+    const running = triggering.value[row.id] || isActive(runOf(row))
+    buttons.push(
+      iconButton(
+        playIcon,
+        () => (isGenerator.value ? openRun(row) : void startRun(row)),
+        undefined,
+        running,
+      ),
     )
-    if (runDisabled) {
-      buttons.push(
-        h(NTooltip, null, {
-          trigger: () => h('span', [runButton]),
-          default: () => t('codeAssets.runNeedsStandard'),
-        }),
-      )
-    } else {
-      buttons.push(runButton)
-    }
   }
   buttons.push(iconButton(eyeIcon, () => openView(row)))
   buttons.push(
@@ -541,13 +636,15 @@ const columns = computed<DataTableColumns<CodeAssetItem>>(() => {
               )
             : '—',
       },
-      {
-        title: t('codeAssets.runStatus'),
-        key: 'last_run',
-        width: 130,
-        render: statusCell,
-      },
     )
+  }
+  if (isRunnable.value) {
+    common.push({
+      title: t('codeAssets.runStatus'),
+      key: 'last_run',
+      width: 130,
+      render: statusCell,
+    })
   }
   common.push(
     {
@@ -638,11 +735,51 @@ const pagination = computed<PaginationProps>(() => ({
       </n-collapse>
       <n-data-table
         v-if="resultRun.results.length"
-        :columns="resultColumns"
+        :columns="isGenerator ? caseColumns : resultColumns"
         :data="resultRun.results"
         size="small"
       />
     </template>
+  </n-modal>
+  <n-modal
+    v-model:show="showRun"
+    preset="card"
+    style="width: min(720px, 92vw)"
+    :title="t('codeAssets.runGenerator')"
+  >
+    <n-dynamic-input v-model:value="cases" :on-create="createCase" :min="1" :max="100">
+      <template #default="{ value }">
+        <div class="case-row">
+          <n-input v-model:value="value.args" :placeholder="t('codeAssets.genArgs')" />
+          <n-input-number
+            v-model:value="value.seed"
+            :min="0"
+            :max="2147483647"
+            :placeholder="t('codeAssets.genSeed')"
+            style="width: 220px"
+          />
+        </div>
+      </template>
+    </n-dynamic-input>
+    <div class="form-actions">
+      <n-button @click="showRun = false">{{ t('codeAssets.cancel') }}</n-button>
+      <n-button
+        type="primary"
+        :loading="runRow ? triggering[runRow.id] : false"
+        @click="runRow && startRun(runRow)"
+      >
+        {{ t('codeAssets.runStart') }}
+      </n-button>
+    </div>
+  </n-modal>
+  <n-modal
+    v-model:show="showInput"
+    preset="card"
+    style="width: 720px"
+    :title="t('codeAssets.viewInput')"
+  >
+    <n-spin v-if="inputLoading" size="large" style="display: block; margin: 32px 0" />
+    <pre v-else class="build-log">{{ inputText }}</pre>
   </n-modal>
   <n-modal
     v-model:show="showForm"
@@ -704,6 +841,12 @@ const pagination = computed<PaginationProps>(() => ({
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.case-row {
+  display: flex;
+  gap: 8px;
+  width: 100%;
 }
 
 .build-log {

@@ -8,6 +8,7 @@ from river import CopyOutError, ExecResult, River
 
 from distributary.core.languages import Language
 from distributary.core.verdict import Verdict
+from distributary.worker.sandbox import verdict_of
 
 # 构建阶段：stderr 上限 1 MiB，产物 64 MiB，编译器日志入库前截断到 64 KiB
 _BUILD_STDERR_BYTES = 1 << 20
@@ -58,6 +59,20 @@ def run_command(language: Language, limits: Limits) -> tuple[str, ...]:
     return tuple(
         part.format(mem_mb=heap_mb, stack_mb=limit_mb) for part in language.run
     )
+
+
+def judge(result: ExecResult, language: Language) -> Verdict:
+    """ExecResult -> Verdict。AC（exit 0）记 ACCEPTED；Java 的 OOME 映射为 MLE。"""
+    verdict = verdict_of(result)
+    if verdict is None:
+        return Verdict.ACCEPTED
+    if (
+        verdict is Verdict.RUNTIME_ERROR
+        and language.key == "java"
+        and b"java.lang.OutOfMemoryError" in (result.stderr or b"")
+    ):
+        return Verdict.MEMORY_LIMIT_EXCEEDED
+    return verdict
 
 
 def build(river: River, language: Language, code: str) -> Program | BuildFailure:
@@ -121,18 +136,24 @@ def _program(language: Language, directory: Path) -> Program:
 def run(
     river: River,
     program: Program,
-    input_path: Path,
+    input_path: Path | None,
     *,
     limits: Limits,
     args: Sequence[str] = (),
 ) -> ExecResult:
-    """沙盒内运行一次。输入按宿主路径 copy_in（不计入解答的 cgroup 内存），走 stdin。"""
+    """沙盒内运行一次。输入按宿主路径 copy_in（不计入解答的 cgroup 内存），走 stdin；
+    input_path 为 None 时给空 stdin（Generator 不读输入）。"""
     command = run_command(program.language, limits)
+    files = dict(program.files)
+    stdin: dict[str, str | bytes] = {"stdin": b""}
+    if input_path is not None:
+        files[_INPUT_NAME] = input_path
+        stdin = {"stdin_file": _INPUT_NAME}
     return river.exec(
         command[0],
         args=[*command[1:], *args],
-        copy_in={**program.files, _INPUT_NAME: input_path},
-        stdin_file=_INPUT_NAME,
+        copy_in=files,
+        **stdin,
         wall_time_limit_ms=limits.wall_time_ms,
         memory_limit_bytes=limits.memory_bytes,
         cpu_time_limit_ms=limits.cpu_time_ms,

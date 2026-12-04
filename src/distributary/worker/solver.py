@@ -22,8 +22,8 @@ from distributary.core.models import Problem, Solver, SolverRun, Test
 from distributary.core.schemas import SolverTestResult
 from distributary.core.verdict import Verdict
 from distributary.worker import checker
-from distributary.worker.runner import BuildFailure, Limits, Program, build, run
-from distributary.worker.sandbox import get_river, verdict_of
+from distributary.worker.runner import BuildFailure, Limits, Program, build, judge, run
+from distributary.worker.sandbox import get_river
 
 logger = logging.getLogger(__name__)
 
@@ -48,20 +48,6 @@ def limits_for(time_limit_ms: int, memory_limit_kib: int) -> Limits:
         cpu_time_ms=time_limit_ms,
         stack_bytes=memory_bytes,
     )
-
-
-def judge(result: ExecResult, language: Language) -> Verdict:
-    """ExecResult -> Verdict。AC（exit 0）记 ACCEPTED；Java 的 OOME 映射为 MLE。"""
-    verdict = verdict_of(result)
-    if verdict is None:
-        return Verdict.ACCEPTED
-    if (
-        verdict is Verdict.RUNTIME_ERROR
-        and language.key == "java"
-        and b"java.lang.OutOfMemoryError" in (result.stderr or b"")
-    ):
-        return Verdict.MEMORY_LIMIT_EXCEEDED
-    return verdict
 
 
 def run_ok(expected: str, matched: Sequence[bool]) -> bool:

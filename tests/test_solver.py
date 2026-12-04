@@ -6,8 +6,9 @@ from river import ExecResult
 
 from distributary.core.languages import LANGUAGES
 from distributary.core.verdict import Verdict
+from distributary.worker.runner import judge
 from distributary.worker.sandbox import verdict_of
-from distributary.worker.solver import _evaluate, judge, limits_for, run_ok
+from distributary.worker.solver import _evaluate, limits_for, run_ok
 
 
 def _result(status: str, *, stdout: bytes = b"", stderr: bytes = b"") -> ExecResult:

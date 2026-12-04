@@ -218,9 +218,9 @@ export function deleteCodeAsset(
   return request<void>(assetUrl(displayId, kind, itemId), { method: 'DELETE' })
 }
 
-// ---- Solver 执行 ----
+// ---- Solver / Generator 执行 ----
 
-export type SolverRunStatus = 'pending' | 'running' | 'done' | 'error'
+export type RunStatus = 'pending' | 'running' | 'done' | 'error'
 
 export interface SolverTestResult {
   test_id: number
@@ -239,7 +239,7 @@ export interface SolverTestResult {
 
 export interface SolverRunBrief {
   id: number
-  status: SolverRunStatus
+  status: RunStatus
   ok: boolean | null
   build_status: string | null
   updated_at: string
@@ -271,4 +271,73 @@ export function getSolverRun(
   runId: number,
 ): Promise<SolverRun> {
   return request<SolverRun>(runUrl(displayId, solverId, runId))
+}
+
+// ---- Generator 执行 ----
+
+export interface GeneratorCase {
+  args: string
+  // 留空由后端随机补齐
+  seed: number | null
+}
+
+export interface GeneratorCaseResult {
+  index: number
+  args: string
+  seed: number
+  verdict: string
+  test_id: number | null
+  in_size: number
+  time_ms: number
+  cpu_time_ms: number
+  memory_bytes: number
+  exit_code: number | null
+  signal: number | null
+  message: string
+  stderr: string
+}
+
+export interface GeneratorRunBrief {
+  id: number
+  status: RunStatus
+  ok: boolean | null
+  build_status: string | null
+  updated_at: string
+}
+
+export interface GeneratorRun extends GeneratorRunBrief {
+  generator_id: number
+  problem_id: number
+  build_log: string
+  build_time_ms: number
+  build_memory_bytes: number
+  error: string
+  cases: GeneratorCase[]
+  results: GeneratorCaseResult[]
+  created_at: string
+  updated_at: string
+}
+
+function generatorRunUrl(displayId: string, generatorId: number, runId?: number): string {
+  const base = `/api/problems/${encodeURIComponent(displayId)}/generator/${generatorId}/runs`
+  return runId === undefined ? base : `${base}/${runId}`
+}
+
+export function startGeneratorRun(
+  displayId: string,
+  generatorId: number,
+  cases: GeneratorCase[],
+): Promise<GeneratorRun> {
+  return request<GeneratorRun>(generatorRunUrl(displayId, generatorId), {
+    method: 'POST',
+    body: { cases },
+  })
+}
+
+export function getGeneratorRun(
+  displayId: string,
+  generatorId: number,
+  runId: number,
+): Promise<GeneratorRun> {
+  return request<GeneratorRun>(generatorRunUrl(displayId, generatorId, runId))
 }

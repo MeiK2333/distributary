@@ -57,6 +57,37 @@ class Generator(TimestampMixin, Base):
     problem_id: Mapped[int] = mapped_column(
         ForeignKey("problems.id", ondelete="CASCADE"), index=True
     )
+    # 最近一次执行的 GeneratorRun.id；普通整数列、不做外键（与 generator_runs.generator_id 成环）
+    last_run_id: Mapped[int | None] = mapped_column(default=None)
+
+
+class GeneratorRun(TimestampMixin, Base):
+    """一次 Generator 执行：构建 + 逐个调用（cases）的结果快照。"""
+
+    __tablename__ = "generator_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    problem_id: Mapped[int] = mapped_column(
+        ForeignKey("problems.id", ondelete="CASCADE"), index=True
+    )
+    generator_id: Mapped[int] = mapped_column(
+        ForeignKey("generators.id", ondelete="CASCADE"), index=True
+    )
+    # pending / running / done / error
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    # 全部 case 都成功；结束后才有值
+    ok: Mapped[bool | None] = mapped_column(default=None)
+    # 仅构建失败时为 COMPILE_ERROR，成功或未到该阶段为 None
+    build_status: Mapped[str | None] = mapped_column(String(32), default=None)
+    build_log: Mapped[str] = mapped_column(Text, default="")
+    build_time_ms: Mapped[int] = mapped_column(default=0)
+    build_memory_bytes: Mapped[int] = mapped_column(default=0)
+    # 环境类错误：评测机故障 / broker 不可达 / stale
+    error: Mapped[str] = mapped_column(Text, default="")
+    # 请求快照 list[GeneratorCase]；整体重新赋值才会落库，不要原地 append
+    cases: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    # list[GeneratorCaseResult]；整体重新赋值才会落库，不要原地 append
+    results: Mapped[list[dict]] = mapped_column(JSON, default=list)
 
 
 class Validator(TimestampMixin, Base):

@@ -1,3 +1,5 @@
+import secrets
+import shlex
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
@@ -7,11 +9,13 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from distributary.api.security import get_current_user
+from distributary.core.config import settings
 from distributary.core.db import get_db
 from distributary.core.languages import LANGUAGES
 from distributary.core.models import (
     Checker,
     Generator,
+    GeneratorRun,
     Problem,
     Solver,
     SolverRun,
@@ -25,6 +29,11 @@ from distributary.core.schemas import (
     CodeAssetOut,
     CodeAssetPage,
     CodeAssetUpdate,
+    GeneratorOut,
+    GeneratorPage,
+    GeneratorRunBrief,
+    GeneratorRunCreate,
+    GeneratorRunOut,
     SolverCreate,
     SolverOut,
     SolverPage,
@@ -32,51 +41,66 @@ from distributary.core.schemas import (
     SolverRunOut,
     SolverUpdate,
 )
-from distributary.worker.tasks import run_solver
+from distributary.worker.tasks import run_generator, run_solver
 
 CodeAssetModel = Generator | Validator | Checker | Solver
+RunModel = type[SolverRun] | type[GeneratorRun]
 
 Kind = Literal["generator", "validator", "checker", "solver"]
 
 _ACTIVE = ("pending", "running")
-# run 过期阈值：pending 超过 10 分钟；running 超过 max(10 分钟, 4 × time_limit + 2 分钟)
+# run 过期阈值：pending 超过 10 分钟；running 超过 max(10 分钟, 4 × time_limit × cases + 2 分钟)
 _STALE_SECONDS = 600
 _RUNNING_STALE_EXTRA_SECONDS = 120
 
 
-def stale_seconds(state: str, time_limit_ms: int) -> int:
+def stale_seconds(state: str, time_limit_ms: int, *, cases: int = 1) -> int:
     """run 多久没有更新算过期。"""
     if state == "running":
         return max(
             _STALE_SECONDS,
-            4 * time_limit_ms // 1000 + _RUNNING_STALE_EXTRA_SECONDS,
+            4 * time_limit_ms * cases // 1000 + _RUNNING_STALE_EXTRA_SECONDS,
         )
     return _STALE_SECONDS
 
 
-def _expire_stale_runs(db: Session, solver_id: int, time_limit_ms: int) -> None:
-    """把过期的活动 run 置为 error("stale")，避免 worker 崩溃后入口被永久卡死。"""
+def _ensure_no_active_run(
+    db: Session,
+    model: RunModel,
+    owner_col: Any,
+    owner_id: int,
+    time_limit_ms: int,
+    cases: int = 1,
+    *,
+    detail: str,
+) -> None:
+    """把过期的活动 run 置为 error("stale")；清扫后仍有活动 run 则 409。
+
+    清扫避免 worker 崩溃后入口被永久卡死。
+    """
     now = datetime.now(UTC)
     for state in _ACTIVE:
-        cutoff = now - timedelta(seconds=stale_seconds(state, time_limit_ms))
+        cutoff = now - timedelta(
+            seconds=stale_seconds(state, time_limit_ms, cases=cases)
+        )
         db.execute(
-            update(SolverRun)
+            update(model)
             .where(
-                SolverRun.solver_id == solver_id,
-                SolverRun.status == state,
-                SolverRun.updated_at < cutoff,
+                owner_col == owner_id,
+                model.status == state,
+                model.updated_at < cutoff,
             )
-            .values(status="error", error="stale")
+            .values(status="error", error="stale"),
+            # 时间比较交给数据库：会话里已加载的 run 的 updated_at 是 naive 的，
+            # 默认的 evaluate 同步会在 Python 侧比较而报 naive / aware 类型错误
+            execution_options={"synchronize_session": "fetch"},
         )
     db.commit()
-
-
-def _active_run(db: Session, solver_id: int) -> SolverRun | None:
-    return db.scalar(
-        select(SolverRun).where(
-            SolverRun.solver_id == solver_id, SolverRun.status.in_(_ACTIVE)
-        )
+    active = db.scalar(
+        select(model.id).where(owner_col == owner_id, model.status.in_(_ACTIVE))
     )
+    if active is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=detail)
 
 
 def _ensure_language(language: str) -> None:
@@ -145,18 +169,20 @@ def _make_router(
     page_schema: type = CodeAssetPage,
     create_schema: type = CodeAssetCreate,
     update_schema: type = CodeAssetUpdate,
+    run_model: RunModel | None = None,
+    run_brief: type[SolverRunBrief] | type[GeneratorRunBrief] | None = None,
 ) -> APIRouter:
     prefix = f"/problems/{{display_id}}/{kind}"
     router = APIRouter(prefix=prefix, tags=[kind])
 
     def _serialize(db: Session, item: CodeAssetModel) -> Any:
-        if kind != "solver":
+        if run_model is None:
             return out_schema.model_validate(item)
-        out = SolverOut.model_validate(item)
+        out = out_schema.model_validate(item)
         if item.last_run_id is not None:
-            last_run = db.get(SolverRun, item.last_run_id)
+            last_run = db.get(run_model, item.last_run_id)
             if last_run is not None:
-                out.last_run = SolverRunBrief.model_validate(last_run)
+                out.last_run = run_brief.model_validate(last_run)
         return out
 
     @router.get("", response_model=page_schema)
@@ -250,11 +276,31 @@ def _make_router(
         problem = _get_problem_or_404(db, user, display_id)
         item = _get_asset_or_404(db, problem, model, kind, item_id)
         if kind == "solver":
-            _expire_stale_runs(db, item.id, problem.time_limit)
-            if _active_run(db, item.id) is not None:
-                raise HTTPException(
-                    status.HTTP_409_CONFLICT, detail="solver has a run in progress"
+            _ensure_no_active_run(
+                db,
+                SolverRun,
+                SolverRun.solver_id,
+                item.id,
+                problem.time_limit,
+                detail="solver has a run in progress",
+            )
+        elif kind == "generator":
+            # running 的预算按活动 run 的 case 数算
+            active = db.scalar(
+                select(GeneratorRun).where(
+                    GeneratorRun.generator_id == item.id,
+                    GeneratorRun.status.in_(_ACTIVE),
                 )
+            )
+            _ensure_no_active_run(
+                db,
+                GeneratorRun,
+                GeneratorRun.generator_id,
+                item.id,
+                settings.generator_time_limit_ms,
+                len(active.cases) if active else 1,
+                detail="generator has a run in progress",
+            )
         # SolverRun 等子表行由外键级联删除
         db.delete(item)
         db.commit()
@@ -293,11 +339,14 @@ def create_solver_run(
     if not has_tests:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="problem has no tests")
 
-    _expire_stale_runs(db, solver.id, problem.time_limit)
-    if _active_run(db, solver.id) is not None:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, detail="solver already has a run in progress"
-        )
+    _ensure_no_active_run(
+        db,
+        SolverRun,
+        SolverRun.solver_id,
+        solver.id,
+        problem.time_limit,
+        detail="solver already has a run in progress",
+    )
 
     run = SolverRun(problem_id=problem.id, solver_id=solver.id)
     db.add(run)
@@ -337,8 +386,99 @@ def get_solver_run(
     return run
 
 
+generator_run_router = APIRouter(
+    prefix="/problems/{display_id}/generator/{generator_id}/runs", tags=["generator"]
+)
+
+
+@generator_run_router.post(
+    "", response_model=GeneratorRunOut, status_code=status.HTTP_202_ACCEPTED
+)
+def create_generator_run(
+    display_id: str,
+    generator_id: int,
+    payload: GeneratorRunCreate,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> GeneratorRun:
+    problem = _get_problem_or_404(db, user, display_id)
+    generator = _get_asset_or_404(db, problem, Generator, "generator", generator_id)
+    if generator.language not in LANGUAGES:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            detail=f"unsupported language: {generator.language}",
+        )
+    cases = []
+    for case in payload.cases:
+        try:
+            shlex.split(case.args)
+        except ValueError as exc:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST, detail=f"invalid args: {exc}"
+            ) from exc
+        # seed 留空则随机补齐，实际取值落进 run.cases，保证可复现
+        seed = case.seed if case.seed is not None else secrets.randbelow(1 << 31)
+        cases.append({"args": case.args, "seed": seed})
+
+    _ensure_no_active_run(
+        db,
+        GeneratorRun,
+        GeneratorRun.generator_id,
+        generator.id,
+        settings.generator_time_limit_ms,
+        len(cases),
+        detail="generator already has a run in progress",
+    )
+
+    run = GeneratorRun(problem_id=problem.id, generator_id=generator.id, cases=cases)
+    db.add(run)
+    db.flush()
+    generator.last_run_id = run.id
+    db.commit()
+    try:
+        # 消息只带主键，其余状态都在库里
+        run_generator.delay(run.id)
+    except OperationalError as exc:
+        run.status = "error"
+        run.error = f"broker unavailable: {exc}"
+        db.commit()
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, detail="task queue unavailable"
+        ) from exc
+    return run
+
+
+@generator_run_router.get("/{run_id}", response_model=GeneratorRunOut)
+def get_generator_run(
+    display_id: str,
+    generator_id: int,
+    run_id: int,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> GeneratorRun:
+    problem = _get_problem_or_404(db, user, display_id)
+    generator = _get_asset_or_404(db, problem, Generator, "generator", generator_id)
+    run = db.scalar(
+        select(GeneratorRun).where(
+            GeneratorRun.id == run_id, GeneratorRun.generator_id == generator.id
+        )
+    )
+    if run is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="generator run not found")
+    return run
+
+
 router = APIRouter()
-router.include_router(_make_router("generator", Generator))
+router.include_router(
+    _make_router(
+        "generator",
+        Generator,
+        out_schema=GeneratorOut,
+        page_schema=GeneratorPage,
+        run_model=GeneratorRun,
+        run_brief=GeneratorRunBrief,
+    )
+)
 router.include_router(_make_router("validator", Validator))
 router.include_router(_make_router("checker", Checker))
 router.include_router(
@@ -349,6 +489,9 @@ router.include_router(
         page_schema=SolverPage,
         create_schema=SolverCreate,
         update_schema=SolverUpdate,
+        run_model=SolverRun,
+        run_brief=SolverRunBrief,
     )
 )
 router.include_router(run_router)
+router.include_router(generator_run_router)
