@@ -16,6 +16,7 @@ from distributary.core.models import (
     Checker,
     Generator,
     GeneratorRun,
+    GeneratorRunCase,
     Problem,
     Solver,
     SolverRun,
@@ -29,6 +30,8 @@ from distributary.core.schemas import (
     CodeAssetOut,
     CodeAssetPage,
     CodeAssetUpdate,
+    GeneratorCaseInputOut,
+    GeneratorCaseResult,
     GeneratorOut,
     GeneratorPage,
     GeneratorRunBrief,
@@ -391,6 +394,31 @@ generator_run_router = APIRouter(
 )
 
 
+def _get_generator_run_or_404(
+    db: Session, generator: Generator, run_id: int
+) -> GeneratorRun:
+    run = db.scalar(
+        select(GeneratorRun).where(
+            GeneratorRun.id == run_id, GeneratorRun.generator_id == generator.id
+        )
+    )
+    if run is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="generator run not found")
+    return run
+
+
+def _generator_run_out(db: Session, run: GeneratorRun) -> GeneratorRunOut:
+    """run 详情：逐 case 结果从子表按 index 读，不带输入全文。"""
+    out = GeneratorRunOut.model_validate(run)
+    cases = db.scalars(
+        select(GeneratorRunCase)
+        .where(GeneratorRunCase.run_id == run.id)
+        .order_by(GeneratorRunCase.index)
+    ).all()
+    out.results = [GeneratorCaseResult.model_validate(case) for case in cases]
+    return out
+
+
 @generator_run_router.post(
     "", response_model=GeneratorRunOut, status_code=status.HTTP_202_ACCEPTED
 )
@@ -445,6 +473,7 @@ def create_generator_run(
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE, detail="task queue unavailable"
         ) from exc
+    # 刚建的 run 还没有 case 行，results 由 response_model 取默认空列表
     return run
 
 
@@ -455,17 +484,35 @@ def get_generator_run(
     run_id: int,
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
-) -> GeneratorRun:
+) -> GeneratorRunOut:
     problem = _get_problem_or_404(db, user, display_id)
     generator = _get_asset_or_404(db, problem, Generator, "generator", generator_id)
-    run = db.scalar(
-        select(GeneratorRun).where(
-            GeneratorRun.id == run_id, GeneratorRun.generator_id == generator.id
+    return _generator_run_out(db, _get_generator_run_or_404(db, generator, run_id))
+
+
+@generator_run_router.get(
+    "/{run_id}/cases/{index}/input", response_model=GeneratorCaseInputOut
+)
+def get_generator_case_input(
+    display_id: str,
+    generator_id: int,
+    run_id: int,
+    index: int,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> GeneratorCaseInputOut:
+    problem = _get_problem_or_404(db, user, display_id)
+    generator = _get_asset_or_404(db, problem, Generator, "generator", generator_id)
+    run = _get_generator_run_or_404(db, generator, run_id)
+    case = db.scalar(
+        select(GeneratorRunCase).where(
+            GeneratorRunCase.run_id == run.id, GeneratorRunCase.index == index
         )
     )
-    if run is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="generator run not found")
-    return run
+    # 失败的 case 没有输入
+    if case is None or case.input is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="case input not found")
+    return GeneratorCaseInputOut(input=case.input)
 
 
 router = APIRouter()

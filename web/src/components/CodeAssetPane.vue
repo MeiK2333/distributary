@@ -26,9 +26,9 @@ import {
 import {
   createCodeAsset,
   deleteCodeAsset,
+  getGeneratorCaseInput,
   getGeneratorRun,
   getSolverRun,
-  getTestContent,
   listCodeAssets,
   listTests,
   startGeneratorRun,
@@ -54,9 +54,6 @@ const props = defineProps<{
   displayId: string
   kind: CodeAssetKind
 }>()
-
-// Generator 的一次执行结束；父组件据此刷新 Tests
-const emit = defineEmits<{ changed: [] }>()
 
 const { t } = useI18n()
 const message = useMessage()
@@ -302,8 +299,6 @@ function poll(id: number, runId: number) {
     const run = await loadRun(id, runId)
     if (run && !isActive(run)) {
       stopPoll(id)
-      // Generator 跑完后 Tests 多了新测试点，通知父组件刷新
-      if (isGenerator.value) emit('changed')
     }
   }
   void tick()
@@ -484,10 +479,9 @@ const caseColumns = computed<DataTableColumns<GeneratorCaseResult>>(() => [
     title: t('codeAssets.actions'),
     key: 'actions',
     width: 70,
-    render: (row) => {
-      const testId = row.test_id
-      return testId === null ? '—' : iconButton(eyeIcon, () => void openInput(testId))
-    },
+    // 只有成功生成的 case 有输入可看
+    render: (row) =>
+      row.verdict === 'ACCEPTED' ? iconButton(eyeIcon, () => void openInput(row.index)) : '—',
   },
 ])
 
@@ -497,12 +491,17 @@ const showInput = ref(false)
 const inputLoading = ref(false)
 const inputText = ref('')
 
-async function openInput(testId: number) {
+async function openInput(index: number) {
+  const generatorId = resultRow.value?.id
+  const runId = resultRun.value?.id
+  if (generatorId === undefined || runId === undefined) return
   inputText.value = ''
   inputLoading.value = true
   showInput.value = true
   try {
-    inputText.value = (await getTestContent(props.displayId, testId)).input
+    inputText.value = (
+      await getGeneratorCaseInput(props.displayId, generatorId, runId, index)
+    ).input
   } catch (err) {
     showInput.value = false
     message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))

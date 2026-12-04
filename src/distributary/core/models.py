@@ -62,7 +62,7 @@ class Generator(TimestampMixin, Base):
 
 
 class GeneratorRun(TimestampMixin, Base):
-    """一次 Generator 执行：构建 + 逐个调用（cases）的结果快照。"""
+    """一次 Generator 执行：构建结果 + 请求快照；逐 case 的结果见 GeneratorRunCase。"""
 
     __tablename__ = "generator_runs"
 
@@ -86,8 +86,37 @@ class GeneratorRun(TimestampMixin, Base):
     error: Mapped[str] = mapped_column(Text, default="")
     # 请求快照 list[GeneratorCase]；整体重新赋值才会落库，不要原地 append
     cases: Mapped[list[dict]] = mapped_column(JSON, default=list)
-    # list[GeneratorCaseResult]；整体重新赋值才会落库，不要原地 append
-    results: Mapped[list[dict]] = mapped_column(JSON, default=list)
+
+
+class GeneratorRunCase(TimestampMixin, Base):
+    """一次 Generator 执行里单个 case 的结果；生成的输入全文只存在这里。"""
+
+    __tablename__ = "generator_run_cases"
+    __table_args__ = (UniqueConstraint("run_id", "index"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(
+        ForeignKey("generator_runs.id", ondelete="CASCADE"), index=True
+    )
+    # run 内的序号，与 GeneratorRun.cases 的位置一致
+    index: Mapped[int] = mapped_column()
+    args: Mapped[str] = mapped_column(String(1024))
+    seed: Mapped[int] = mapped_column()
+    verdict: Mapped[str] = mapped_column(String(32))
+    # generator 的 stdout（UTF-8）；失败的 case 为 None
+    input: Mapped[str | None] = mapped_column(Text, default=None)
+    # 单位：字节
+    in_size: Mapped[int] = mapped_column(default=0)
+    # wall
+    time_ms: Mapped[int] = mapped_column(default=0)
+    cpu_time_ms: Mapped[int] = mapped_column(default=0)
+    memory_bytes: Mapped[int] = mapped_column(default=0)
+    exit_code: Mapped[int | None] = mapped_column(default=None)
+    signal: Mapped[int | None] = mapped_column(default=None)
+    # river 的 error
+    message: Mapped[str] = mapped_column(Text, default="")
+    # 前 8 KiB
+    stderr: Mapped[str] = mapped_column(Text, default="")
 
 
 class Validator(TimestampMixin, Base):

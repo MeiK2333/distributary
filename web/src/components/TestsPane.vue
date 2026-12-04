@@ -33,8 +33,6 @@ import CopyButton from '@/components/CopyButton.vue'
 const props = defineProps<{
   displayId: string
   judgeStyle: 'acm' | 'oi'
-  /** 外部触发刷新（Generator 执行结束后由父组件递增） */
-  refreshToken?: number
 }>()
 const emit = defineEmits<{ changed: []; goto: [tab: string] }>()
 
@@ -74,8 +72,6 @@ async function load() {
 }
 
 watch(() => [props.displayId, page.value] as const, load, { immediate: true })
-
-watch(() => props.refreshToken, load)
 
 // 登录框关闭（含登录成功）后若已持有 token，则重新加载列表
 watch(

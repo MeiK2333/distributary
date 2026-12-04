@@ -131,9 +131,6 @@ async function reloadSamples() {
   }
 }
 
-// Generator 的一次执行结束后刷新 Tests 列表
-const testsVersion = ref(0)
-
 // 登录框关闭（含登录成功）后若已持有 token，则重新加载
 watch(
   () => authModalStore.modal,
@@ -418,7 +415,6 @@ async function save() {
           v-if="tab === 'tests'"
           :display-id="problem?.display_id ?? ''"
           :judge-style="problem?.style ?? 'acm'"
-          :refresh-token="testsVersion"
           @changed="reloadSamples"
           @goto="activeTab = $event"
         />
@@ -426,7 +422,6 @@ async function save() {
           v-else-if="tab !== 'attachments'"
           :display-id="problem?.display_id ?? ''"
           :kind="tab"
-          @changed="testsVersion++"
         />
         <n-empty v-else :description="t('problem.tabPlaceholder')" style="padding: 48px 0" />
       </n-tab-pane>

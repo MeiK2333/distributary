@@ -11,7 +11,13 @@ from sqlalchemy.orm import Session, sessionmaker
 from distributary.api.views import code_assets
 from distributary.core.config import settings
 from distributary.core.db import Base, _enable_foreign_keys
-from distributary.core.models import Generator, GeneratorRun, Problem, User
+from distributary.core.models import (
+    Generator,
+    GeneratorRun,
+    GeneratorRunCase,
+    Problem,
+    User,
+)
 from distributary.core.schemas import GeneratorCase, GeneratorRunCreate
 
 
@@ -60,6 +66,28 @@ def _endpoint(path: str, method: str):
 
 def _count(db: Session, model: type) -> int:
     return db.scalar(select(func.count()).select_from(model)) or 0
+
+
+def _seed_case(
+    db: Session,
+    run: GeneratorRun,
+    index: int,
+    *,
+    seed: int | None = None,
+    verdict: str = "ACCEPTED",
+    input_: str | None = None,
+) -> GeneratorRunCase:
+    case = GeneratorRunCase(
+        run_id=run.id,
+        index=index,
+        args="",
+        seed=index if seed is None else seed,
+        verdict=verdict,
+        input=input_,
+    )
+    db.add(case)
+    db.commit()
+    return case
 
 
 def test_create_run_fills_seed_and_dispatches(
@@ -159,6 +187,7 @@ def test_delete_generator_blocked_by_active_run(
     run = code_assets.create_generator_run(
         "A", generator.id, GeneratorRunCreate(cases=[GeneratorCase()]), user, db
     )
+    _seed_case(db, run, 0, input_="1 2\n")
     delete = _endpoint("/problems/{display_id}/generator/{item_id}", "DELETE")
 
     with pytest.raises(HTTPException) as exc:
@@ -169,8 +198,9 @@ def test_delete_generator_blocked_by_active_run(
     db.commit()
     delete("A", generator.id, user, db)
     assert _count(db, Generator) == 0
-    # GeneratorRun 由外键级联删除
+    # GeneratorRun 及其 case 行由外键级联删除
     assert _count(db, GeneratorRun) == 0
+    assert _count(db, GeneratorRunCase) == 0
 
 
 def test_get_run_is_scoped_to_its_generator(db: Session, dispatched: list[int]) -> None:
@@ -182,7 +212,62 @@ def test_get_run_is_scoped_to_its_generator(db: Session, dispatched: list[int]) 
         "A", generator.id, GeneratorRunCreate(cases=[GeneratorCase()]), user, db
     )
 
-    assert code_assets.get_generator_run("A", generator.id, run.id, user, db) is run
+    out = code_assets.get_generator_run("A", generator.id, run.id, user, db)
+    assert (out.id, out.results) == (run.id, [])
     with pytest.raises(HTTPException) as exc:
         code_assets.get_generator_run("A", other.id, run.id, user, db)
     assert exc.value.status_code == 404
+
+
+def test_get_run_lists_cases_without_input(db: Session, dispatched: list[int]) -> None:
+    user, _, generator = _seed(db)
+    run = code_assets.create_generator_run(
+        "A",
+        generator.id,
+        GeneratorRunCreate(cases=[GeneratorCase(seed=1), GeneratorCase(seed=2)]),
+        user,
+        db,
+    )
+    # 乱序落库，详情按 index 排序
+    _seed_case(db, run, 1, seed=2, input_="second\n")
+    _seed_case(db, run, 0, seed=1, input_="first\n")
+
+    out = code_assets.get_generator_run("A", generator.id, run.id, user, db)
+
+    assert [(r.index, r.seed) for r in out.results] == [(0, 1), (1, 2)]
+    assert not hasattr(out.results[0], "input")
+
+
+def test_get_case_input_returns_generated_input(
+    db: Session, dispatched: list[int]
+) -> None:
+    user, _, generator = _seed(db)
+    run = code_assets.create_generator_run(
+        "A", generator.id, GeneratorRunCreate(cases=[GeneratorCase(seed=1)]), user, db
+    )
+    _seed_case(db, run, 0, input_="1 2\n")
+
+    out = code_assets.get_generator_case_input("A", generator.id, run.id, 0, user, db)
+
+    assert out.input == "1 2\n"
+
+
+def test_get_case_input_404_when_missing(db: Session, dispatched: list[int]) -> None:
+    """run 不属于该 generator / case 不存在 / 失败的 case 没有输入，都返回 404。"""
+    user, problem, generator = _seed(db)
+    other = Generator(language="python", code="", problem_id=problem.id)
+    db.add(other)
+    db.commit()
+    run = code_assets.create_generator_run(
+        "A", generator.id, GeneratorRunCreate(cases=[GeneratorCase(seed=1)]), user, db
+    )
+    _seed_case(db, run, 0, verdict="RUNTIME_ERROR")
+
+    for args in (
+        ("A", other.id, run.id, 0),
+        ("A", generator.id, run.id, 1),
+        ("A", generator.id, run.id, 0),
+    ):
+        with pytest.raises(HTTPException) as exc:
+            code_assets.get_generator_case_input(*args, user, db)
+        assert exc.value.status_code == 404

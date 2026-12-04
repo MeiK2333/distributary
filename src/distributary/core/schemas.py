@@ -247,12 +247,15 @@ class GeneratorRunCreate(BaseModel):
 
 
 class GeneratorCaseResult(BaseModel):
+    """run 详情里的 case 结果；不含输入全文，轮询不带大文本。"""
+
+    model_config = ConfigDict(from_attributes=True)
+
     index: int
     args: str
     seed: int
     verdict: Verdict
-    # 成功时生成的 Test.id
-    test_id: int | None = None
+    # generator 输出的字节数
     in_size: int = 0
     # wall
     time_ms: int
@@ -264,6 +267,10 @@ class GeneratorCaseResult(BaseModel):
     message: str = ""
     # 前 8 KiB
     stderr: str = ""
+
+
+class GeneratorCaseInputOut(BaseModel):
+    input: str
 
 
 class GeneratorRunBrief(BaseModel):
@@ -291,7 +298,8 @@ class GeneratorRunOut(BaseModel):
     error: str
     # seed 补齐后的实际请求
     cases: list[GeneratorCase]
-    results: list[GeneratorCaseResult]
+    # 逐 case 结果来自 GeneratorRunCase；新建的 run 没有 case 行，由视图按 index 排序填入
+    results: list[GeneratorCaseResult] = []
     created_at: datetime
     updated_at: datetime
 

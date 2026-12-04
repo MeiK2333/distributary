@@ -286,7 +286,6 @@ export interface GeneratorCaseResult {
   args: string
   seed: number
   verdict: string
-  test_id: number | null
   in_size: number
   time_ms: number
   cpu_time_ms: number
@@ -340,4 +339,16 @@ export function getGeneratorRun(
   runId: number,
 ): Promise<GeneratorRun> {
   return request<GeneratorRun>(generatorRunUrl(displayId, generatorId, runId))
+}
+
+// 某个 case 生成的输入全文；run 详情不带，按需单独取
+export function getGeneratorCaseInput(
+  displayId: string,
+  generatorId: number,
+  runId: number,
+  index: number,
+): Promise<{ input: string }> {
+  return request<{ input: string }>(
+    `${generatorRunUrl(displayId, generatorId, runId)}/cases/${index}/input`,
+  )
 }

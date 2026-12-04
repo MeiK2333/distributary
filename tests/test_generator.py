@@ -44,6 +44,16 @@ def _seed(
     return problem, gen, run
 
 
+def _cases(db: Session, run: models.GeneratorRun) -> list[models.GeneratorRunCase]:
+    return list(
+        db.scalars(
+            select(models.GeneratorRunCase)
+            .where(models.GeneratorRunCase.run_id == run.id)
+            .order_by(models.GeneratorRunCase.index)
+        ).all()
+    )
+
+
 def _result(
     status: str = "AC", *, stdout: bytes = b"", stderr: bytes = b""
 ) -> ExecResult:
@@ -102,7 +112,7 @@ def test_limits_for() -> None:
     assert limits.stack_bytes == limits.memory_bytes
 
 
-def test_execute_creates_test_only_for_accepted(
+def test_execute_stores_input_only_for_accepted(
     db: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _, _, run = _seed(db, [{"args": "", "seed": 1}, {"args": "5", "seed": 2}])
@@ -116,15 +126,17 @@ def test_execute_creates_test_only_for_accepted(
 
     assert calls == [(None, ("1",)), (None, ("5", "2"))]
     assert (run.status, run.ok) == ("done", False)
-    assert [r["verdict"] for r in run.results] == ["ACCEPTED", "RUNTIME_ERROR"]
-    assert run.results[1]["stderr"] == "boom"
-    tests = db.scalars(select(models.Test)).all()
-    assert [t.id for t in tests] == [run.results[0]["test_id"]]
-    test = tests[0]
-    assert (test.name, test.source, test.verified) == ("gen-1", "generator", False)
-    assert Path(test.in_path).read_bytes() == b"1 2\n"
-    assert Path(test.ans_path).read_bytes() == b""
-    assert (test.in_size, test.ans_size) == (4, 0)
+    cases = _cases(db, run)
+    assert [(c.index, c.args, c.seed, c.verdict) for c in cases] == [
+        (0, "", 1, "ACCEPTED"),
+        (1, "5", 2, "RUNTIME_ERROR"),
+    ]
+    assert (cases[0].input, cases[0].in_size) == ("1 2\n", 4)
+    assert (cases[1].input, cases[1].in_size) == (None, 0)
+    assert cases[1].stderr == "boom"
+    # 生成的数据只落在 run 的 case 行里：不建测试点，也不写文件
+    assert db.scalars(select(models.Test)).all() == []
+    assert list(Path(settings.testdata_dir).iterdir()) == []
 
 
 def test_execute_build_failure_creates_nothing(
@@ -144,24 +156,41 @@ def test_execute_build_failure_creates_nothing(
     assert calls == []
     assert (run.status, run.ok, run.build_status) == ("done", False, "COMPILE_ERROR")
     assert run.build_log == "boom"
-    assert db.scalars(select(models.Test)).all() == []
+    assert _cases(db, run) == []
 
 
-def test_execute_discards_tests_of_previous_attempt(
+def test_execute_discards_cases_of_previous_attempt(
     db: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """acks_late 重投从头重跑：上一轮已落库的测试点（行与文件）要先删掉。"""
+    """acks_late 重投从头重跑：上一轮已落库的 case 行要先删掉。"""
     _, _, run = _seed(db, [{"args": "", "seed": 1}])
     _fake_sandbox(monkeypatch, tmp_path, results=[_result(stdout=b"old\n")])
     generator._execute(db, run)
-    old = db.scalars(select(models.Test)).one()
-    old_in = Path(old.in_path)
+    assert [c.input for c in _cases(db, run)] == ["old\n"]
 
     _fake_sandbox(monkeypatch, tmp_path, results=[_result(stdout=b"new\n")])
     generator._execute(db, run)
 
-    new = db.scalars(select(models.Test)).one()
-    assert new.in_path != old.in_path
-    assert Path(new.in_path).read_bytes() == b"new\n"
-    assert not old_in.exists()
-    assert run.results[0]["test_id"] == new.id
+    assert (run.status, run.ok) == ("done", True)
+    # (run_id, index) 唯一：旧行没删掉的话这里会撞唯一约束
+    cases = _cases(db, run)
+    assert [c.input for c in cases] == ["new\n"]
+
+
+def test_execute_keeps_committed_cases_when_inputs_too_large(
+    db: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """输入总量超上限：已落库的 case 保留，超限的 case 不落库；整轮由 execute_run 置 error。"""
+    _, _, run = _seed(db, [{"args": "", "seed": 1}, {"args": "", "seed": 2}])
+    _fake_sandbox(
+        monkeypatch,
+        tmp_path,
+        results=[_result(stdout=b"12345"), _result(stdout=b"123456")],
+    )
+    monkeypatch.setattr(generator, "_MAX_RUN_INPUT_BYTES", 8)
+
+    with pytest.raises(generator._InputTooLarge):
+        generator._execute(db, run)
+
+    assert [c.input for c in _cases(db, run)] == ["12345"]
+    assert run.status == "running"

@@ -1,8 +1,6 @@
 import logging
 import shlex
 import shutil
-from pathlib import Path
-from uuid import uuid4
 
 from river import (
     CgroupNotDelegatedError,
@@ -14,14 +12,13 @@ from river import (
     RootfsError,
     UserNamespaceDeniedError,
 )
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from distributary.core.config import settings
 from distributary.core.db import SessionLocal
 from distributary.core.languages import LANGUAGES, Language
-from distributary.core.models import Generator, GeneratorRun, Problem, Test
-from distributary.core.schemas import GeneratorCaseResult
+from distributary.core.models import Generator, GeneratorRun, GeneratorRunCase, Problem
 from distributary.core.verdict import Verdict
 from distributary.worker.runner import BuildFailure, Limits, Program, build, judge, run
 from distributary.worker.sandbox import get_river
@@ -30,6 +27,8 @@ logger = logging.getLogger(__name__)
 
 _ACTIVE = ("pending", "running")
 _STDERR_KEEP_BYTES = 8 << 10
+# 一次 run 的输入总量上限：输入全文都在库里，超了整轮中止
+_MAX_RUN_INPUT_BYTES = 256 << 20
 # 评测机故障：整轮中止并记 error，不自动重试（重试等于整轮重跑）
 _FATAL = (
     CgroupNotDelegatedError,
@@ -38,6 +37,10 @@ _FATAL = (
     RootfsError,
     ExecSetupError,
 )
+
+
+class _InputTooLarge(Exception):
+    """一次 run 的输入总量超过上限。"""
 
 
 def limits_for() -> Limits:
@@ -64,7 +67,7 @@ def execute_run(run_id: int) -> None:
             return
         try:
             _execute(db, run_row)
-        except _FATAL as exc:
+        except (_FATAL, _InputTooLarge) as exc:
             _abort(db, run_id, str(exc))
         except Exception as exc:  # 兜底：置 error，避免前端一直轮询到过期
             logger.exception("generator run %s failed", run_id)
@@ -99,13 +102,8 @@ def _execute(db: Session, run_row: GeneratorRun) -> None:
         _abort(db, run_id, f"语言未注册：{generator.language}")
         return
 
-    # 从头跑：删掉上一轮（acks_late 重投）已生成的测试点，清掉残留
-    stale = [
-        db.get(Test, item["test_id"]) for item in run_row.results if item.get("test_id")
-    ]
-    stale = [test for test in stale if test is not None]
-    for test in stale:
-        db.delete(test)
+    # 从头跑：清掉上一轮（acks_late 重投）已落库的 case 行
+    db.execute(delete(GeneratorRunCase).where(GeneratorRunCase.run_id == run_id))
     run_row.status = "running"
     run_row.ok = None
     run_row.error = ""
@@ -113,11 +111,7 @@ def _execute(db: Session, run_row: GeneratorRun) -> None:
     run_row.build_log = ""
     run_row.build_time_ms = 0
     run_row.build_memory_bytes = 0
-    run_row.results = []
     db.commit()
-    # 库行已提交，文件清理失败只记日志
-    for test in stale:
-        _unlink_test_files(test)
 
     # rootfs 缺失时抛 FileNotFoundError，由 execute_run 兜底为 error
     river = get_river(language.key)
@@ -134,109 +128,81 @@ def _execute(db: Session, run_row: GeneratorRun) -> None:
 
     program = outcome
     limits = limits_for()
-    results: list[GeneratorCaseResult] = []
+    total = 0
+    accepted = 0
     try:
         for index, case in enumerate(run_row.cases):
-            item = _run_case(
-                db, run_row, problem, language, river, program, index, case, limits
-            )
-            if item is None:
+            row = _run_case(db, run_row, language, river, program, index, case, limits)
+            if row is None:
                 return
-            results.append(item)
-            # JSON 列要整体重新赋值才会落库
-            run_row.results = [r.model_dump(mode="json") for r in results]
+            total += row.in_size
+            if total > _MAX_RUN_INPUT_BYTES:
+                # 已提交的 case 留在库里，本 case 不落库
+                raise _InputTooLarge(
+                    f"一次 run 的输入总量超过 {_MAX_RUN_INPUT_BYTES >> 20} MiB"
+                )
+            row.run_id = run_id
+            accepted += row.verdict == Verdict.ACCEPTED.value
+            db.add(row)
             db.commit()
     finally:
         shutil.rmtree(program.dir, ignore_errors=True)
 
     if not _is_active(db, run_id):
         return
-    run_row.ok = bool(results) and all(r.verdict is Verdict.ACCEPTED for r in results)
+    run_row.ok = accepted > 0 and accepted == len(run_row.cases)
     run_row.status = "done"
     db.commit()
-
-
-def _unlink_test_files(test: Test) -> None:
-    for path in (test.in_path, test.ans_path):
-        try:
-            Path(path).unlink(missing_ok=True)
-        except OSError as exc:
-            logger.warning("清理测试点 %s 的文件失败：%s", test.id, exc)
 
 
 def _run_case(
     db: Session,
     run_row: GeneratorRun,
-    problem: Problem,
     language: Language,
     river: River,
     program: Program,
     index: int,
     case: dict,
     limits: Limits,
-) -> GeneratorCaseResult | None:
-    """跑一个 case，成功则落测试点。run 已失效（被过期清扫 / 删除）时返回 None。"""
+) -> GeneratorRunCase | None:
+    """跑一个 case，成功则把 stdout 存进结果行。run 已失效（被过期清扫 / 删除）时返回 None。"""
     try:
         result = run(river, program, None, limits=limits, args=argv_for(case))
     except _FATAL:
         raise
     except RiverError as exc:
-        return _result(index, case, Verdict.SYSTEM_ERROR, message=str(exc))
+        return _case_row(index, case, Verdict.SYSTEM_ERROR, message=str(exc))
     if not _is_active(db, run_row.id):
         return None
     verdict = judge(result, language)
-    if verdict is not Verdict.ACCEPTED:
-        return _result(index, case, verdict, result=result)
-    try:
-        test = _create_test(db, problem, case["seed"], result.stdout or b"")
-    except OSError as exc:
-        return _result(
-            index, case, Verdict.SYSTEM_ERROR, result=result, message=str(exc)
-        )
-    return _result(
-        index, case, verdict, result=result, test_id=test.id, in_size=test.in_size
+    data = result.stdout or b""
+    return _case_row(
+        index,
+        case,
+        verdict,
+        result=result,
+        data=data if verdict is Verdict.ACCEPTED else None,
     )
 
 
-def _create_test(db: Session, problem: Problem, seed: int, data: bytes) -> Test:
-    """generator 的 stdout 落成测试点：只写 .in，.ans 留空、verified 保持 False。"""
-    base = Path(settings.testdata_dir).expanduser() / str(problem.id)
-    base.mkdir(parents=True, exist_ok=True)
-    stem = uuid4().hex
-    in_path = base / f"{stem}.in"
-    ans_path = base / f"{stem}.ans"
-    in_path.write_bytes(data)
-    ans_path.write_bytes(b"")
-    test = Test(
-        name=f"gen-{seed}",
-        in_path=str(in_path),
-        ans_path=str(ans_path),
-        in_size=len(data),
-        problem_id=problem.id,
-        source="generator",
-    )
-    db.add(test)
-    db.flush()
-    return test
-
-
-def _result(
+def _case_row(
     index: int,
     case: dict,
     verdict: Verdict,
     *,
     result: ExecResult | None = None,
-    test_id: int | None = None,
-    in_size: int = 0,
+    data: bytes | None = None,
     message: str = "",
-) -> GeneratorCaseResult:
-    return GeneratorCaseResult(
+) -> GeneratorRunCase:
+    """构造一行 case 结果（尚未入库）；输入全文只在成功时带上。"""
+    return GeneratorRunCase(
         index=index,
         args=case["args"],
         seed=case["seed"],
-        verdict=verdict,
-        test_id=test_id,
-        in_size=in_size,
+        verdict=verdict.value,
+        # 输入只存在 run 的 case 行里，不落 tests、不落文件
+        input=data.decode("utf-8", errors="replace") if data is not None else None,
+        in_size=len(data) if data is not None else 0,
         time_ms=result.wall_time_used_ms if result else 0,
         cpu_time_ms=result.cpu_time_used_ms if result else 0,
         memory_bytes=result.memory_used_bytes if result else 0,
