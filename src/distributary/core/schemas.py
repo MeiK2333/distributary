@@ -3,8 +3,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from distributary.core.verdict import Verdict
-
 DisplayFormat = Literal["html", "markdown", "plain", "latex"]
 JudgeMode = Literal["standard", "special"]
 JudgeStyle = Literal["acm", "oi"]
@@ -154,68 +152,9 @@ class CodeAssetUpdate(BaseModel):
     code: str | None = None
 
 
-# Solver 的 expected 允许取值：Verdict 去掉对 solver 没有意义的两个
-SOLVER_EXPECTED_VALUES: frozenset[str] = frozenset(
-    v.value for v in Verdict if v not in (Verdict.COMPILE_ERROR, Verdict.SYSTEM_ERROR)
-)
-
-# Solver / Generator 执行的通用状态
-RunStatus = Literal["pending", "running", "done", "error"]
-
-
-class SolverTestResult(BaseModel):
-    test_id: int
-    name: str
-    verdict: Verdict
-    matched: bool
-    # 与非空 .ans 做了比对
-    compared: bool = False
-    # wall
-    time_ms: int
-    cpu_time_ms: int
-    memory_bytes: int
-    exit_code: int | None = None
-    signal: int | None = None
-    # river 的 error
-    message: str = ""
-    # 前 8 KiB
-    stderr: str = ""
-
-
-class SolverRunBrief(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    status: RunStatus
-    ok: bool | None
-    build_status: Verdict | None
-    updated_at: datetime
-
-
-class SolverRunOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    solver_id: int
-    problem_id: int
-    status: RunStatus
-    ok: bool | None
-    build_status: Verdict | None
-    build_log: str
-    build_time_ms: int
-    build_memory_bytes: int
-    error: str
-    results: list[SolverTestResult]
-    created_at: datetime
-    updated_at: datetime
-
-
-# Solver 比其他代码资源多 standard / expected / last_run 三个字段
+# Solver 比其他代码资源多一个 standard 字段
 class SolverOut(CodeAssetOut):
     standard: bool
-    expected: Verdict
-    # 最近一次执行；由视图按 last_run_id 查出后填入
-    last_run: SolverRunBrief | None = None
 
 
 class SolverPage(BaseModel):
@@ -227,93 +166,10 @@ class SolverPage(BaseModel):
 
 class SolverCreate(CodeAssetCreate):
     standard: bool = False
-    expected: str = "ACCEPTED"
 
 
 class SolverUpdate(CodeAssetUpdate):
     standard: bool | None = None
-    expected: str | None = Field(default=None, min_length=1)
-
-
-class GeneratorCase(BaseModel):
-    # 传给 generator 的命令行参数（seed 由平台追加在末位）
-    args: str = Field(default="", max_length=1024)
-    # 留空则由后端随机补齐
-    seed: int | None = Field(default=None, ge=0, lt=1 << 31)
-
-
-class GeneratorRunCreate(BaseModel):
-    cases: list[GeneratorCase] = Field(min_length=1, max_length=100)
-
-
-class GeneratorCaseResult(BaseModel):
-    """run 详情里的 case 结果；不含输入全文，轮询不带大文本。"""
-
-    model_config = ConfigDict(from_attributes=True)
-
-    index: int
-    args: str
-    seed: int
-    verdict: Verdict
-    # generator 输出的字节数
-    in_size: int = 0
-    # wall
-    time_ms: int
-    cpu_time_ms: int
-    memory_bytes: int
-    exit_code: int | None = None
-    signal: int | None = None
-    # river 的 error
-    message: str = ""
-    # 前 8 KiB
-    stderr: str = ""
-
-
-class GeneratorCaseInputOut(BaseModel):
-    input: str
-
-
-class GeneratorRunBrief(BaseModel):
-    """generator 列表里的最近一次执行摘要；状态在 generators 的 run 列上。"""
-
-    batch: int
-    status: RunStatus
-    ok: bool | None
-    build_status: Verdict | None
-    updated_at: datetime
-
-
-class GeneratorRunOut(BaseModel):
-    """generator 当前这一次执行：状态来自 generators 的 run 列，cases / results 来自 case 行。"""
-
-    batch: int
-    generator_id: int
-    problem_id: int
-    status: RunStatus
-    ok: bool | None
-    build_status: Verdict | None
-    build_log: str
-    build_time_ms: int
-    build_memory_bytes: int
-    error: str
-    # 本批次的全部 case（seed 补齐后的实际请求）
-    cases: list[GeneratorCase]
-    # 已跑完的 case 结果，按 index 排序；不含输入全文
-    results: list[GeneratorCaseResult]
-    created_at: datetime
-    updated_at: datetime
-
-
-class GeneratorOut(CodeAssetOut):
-    # 最近一次执行；从未执行为 None，由视图按 generators 的 run 列填入
-    last_run: GeneratorRunBrief | None = None
-
-
-class GeneratorPage(BaseModel):
-    items: list[GeneratorOut]
-    total: int
-    page: int
-    page_size: int
 
 
 class UserCreate(BaseModel):

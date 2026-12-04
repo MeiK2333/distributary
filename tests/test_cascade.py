@@ -19,11 +19,9 @@ from distributary.core.models import User
 _CHILDREN = (
     models.Test,
     models.Generator,
-    models.GeneratorRunCase,
     models.Validator,
     models.Checker,
     models.Solver,
-    models.SolverRun,
 )
 
 
@@ -39,38 +37,24 @@ def db() -> Iterator[Session]:
         yield session
 
 
-def _seed(db: Session) -> tuple[User, models.Problem, models.Solver]:
-    """建一个用户、一道题目、每类代码资源各一条和一条 SolverRun。"""
+def _seed(db: Session) -> tuple[User, models.Problem]:
+    """建一个用户、一道题目、每类代码资源各一条。"""
     user = User(username="u", password_hash="x")
     db.add(user)
     db.flush()
     problem = create_problem(schemas.ProblemCreate(display_id="A", title="t"), user, db)
-    solver = models.Solver(
-        language="python", code="", problem_id=problem.id, standard=True
-    )
-    generator = models.Generator(language="python", code="", problem_id=problem.id)
     db.add_all(
         [
-            solver,
-            generator,
+            models.Solver(
+                language="python", code="", problem_id=problem.id, standard=True
+            ),
+            models.Generator(language="python", code="", problem_id=problem.id),
             models.Validator(language="python", code="", problem_id=problem.id),
             models.Checker(language="python", code="", problem_id=problem.id),
         ]
     )
     db.commit()
-    db.add(models.SolverRun(problem_id=problem.id, solver_id=solver.id))
-    db.add(
-        models.GeneratorRunCase(
-            generator_id=generator.id,
-            batch=1,
-            index=0,
-            args="",
-            seed=1,
-            verdict="ACCEPTED",
-        )
-    )
-    db.commit()
-    return user, problem, solver
+    return user, problem
 
 
 def _count(db: Session, model: type) -> int:
@@ -83,24 +67,15 @@ def test_production_engine_enables_foreign_keys() -> None:
 
 
 def test_delete_problem_cascades_children(db: Session) -> None:
-    user, _, _ = _seed(db)
+    user, _ = _seed(db)
     delete_problem("A", user, db)
     assert _count(db, models.Problem) == 0
     for model in _CHILDREN:
         assert _count(db, model) == 0
 
 
-def test_delete_solver_cascades_runs(db: Session) -> None:
-    _, _, solver = _seed(db)
-    db.delete(solver)
-    db.commit()
-    assert _count(db, models.SolverRun) == 0
-    assert _count(db, models.Solver) == 0
-    assert _count(db, models.Problem) == 1
-
-
 def test_delete_problem_removes_test_files(db: Session, tmp_path: Path) -> None:
-    user, problem, _ = _seed(db)
+    user, problem = _seed(db)
     test = create_test(
         "A", schemas.TestCreate(name="1", input="1 2\n", output="3\n"), user, db
     )
@@ -116,7 +91,7 @@ def test_delete_problem_removes_test_files(db: Session, tmp_path: Path) -> None:
 
 
 def test_delete_test_removes_only_its_files(db: Session) -> None:
-    user, _, _ = _seed(db)
+    user, _ = _seed(db)
     first = create_test(
         "A", schemas.TestCreate(name="1", input="1\n", output="1\n"), user, db
     )

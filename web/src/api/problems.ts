@@ -150,8 +150,6 @@ export interface CodeAssetItem {
   problem_id: number
   // 仅 solver
   standard?: boolean
-  expected?: string
-  last_run?: SolverRunBrief | GeneratorRunBrief | null
   created_at: string
   updated_at: string
 }
@@ -188,7 +186,7 @@ export function getCodeAsset(
 export function createCodeAsset(
   displayId: string,
   kind: CodeAssetKind,
-  payload: { language: string; code: string; standard?: boolean; expected?: string },
+  payload: { language: string; code: string; standard?: boolean },
 ): Promise<CodeAssetItem> {
   return request<CodeAssetItem>(assetUrl(displayId, kind), { method: 'POST', body: payload })
 }
@@ -201,7 +199,6 @@ export function updateCodeAsset(
     language?: string
     code?: string
     standard?: boolean
-    expected?: string
   },
 ): Promise<CodeAssetItem> {
   return request<CodeAssetItem>(assetUrl(displayId, kind, itemId), {
@@ -216,134 +213,4 @@ export function deleteCodeAsset(
   itemId: number,
 ): Promise<void> {
   return request<void>(assetUrl(displayId, kind, itemId), { method: 'DELETE' })
-}
-
-// ---- Solver / Generator 执行 ----
-
-export type RunStatus = 'pending' | 'running' | 'done' | 'error'
-
-export interface SolverTestResult {
-  test_id: number
-  name: string
-  verdict: string
-  matched: boolean
-  compared: boolean
-  time_ms: number
-  cpu_time_ms: number
-  memory_bytes: number
-  exit_code: number | null
-  signal: number | null
-  message: string
-  stderr: string
-}
-
-export interface SolverRunBrief {
-  id: number
-  status: RunStatus
-  ok: boolean | null
-  build_status: string | null
-  updated_at: string
-}
-
-export interface SolverRun extends SolverRunBrief {
-  solver_id: number
-  problem_id: number
-  build_log: string
-  build_time_ms: number
-  build_memory_bytes: number
-  error: string
-  results: SolverTestResult[]
-  created_at: string
-}
-
-function runUrl(displayId: string, solverId: number, runId?: number): string {
-  const base = `/api/problems/${encodeURIComponent(displayId)}/solver/${solverId}/runs`
-  return runId === undefined ? base : `${base}/${runId}`
-}
-
-export function startSolverRun(displayId: string, solverId: number): Promise<SolverRun> {
-  return request<SolverRun>(runUrl(displayId, solverId), { method: 'POST' })
-}
-
-export function getSolverRun(
-  displayId: string,
-  solverId: number,
-  runId: number,
-): Promise<SolverRun> {
-  return request<SolverRun>(runUrl(displayId, solverId, runId))
-}
-
-// ---- Generator 执行 ----
-
-export interface GeneratorCase {
-  args: string
-  // 留空由后端随机补齐
-  seed: number | null
-}
-
-export interface GeneratorCaseResult {
-  index: number
-  args: string
-  seed: number
-  verdict: string
-  in_size: number
-  time_ms: number
-  cpu_time_ms: number
-  memory_bytes: number
-  exit_code: number | null
-  signal: number | null
-  message: string
-  stderr: string
-}
-
-// ---- Generator 执行：run 状态在 generators 行上，接口只有"当前这一次" ----
-
-export interface GeneratorRunBrief {
-  batch: number
-  status: RunStatus
-  ok: boolean | null
-  build_status: string | null
-  updated_at: string
-}
-
-export interface GeneratorRun extends GeneratorRunBrief {
-  generator_id: number
-  problem_id: number
-  build_log: string
-  build_time_ms: number
-  build_memory_bytes: number
-  error: string
-  cases: GeneratorCase[]
-  results: GeneratorCaseResult[]
-  created_at: string
-}
-
-function generatorRunUrl(displayId: string, generatorId: number): string {
-  return `/api/problems/${encodeURIComponent(displayId)}/generator/${generatorId}/run`
-}
-
-export function startGeneratorRun(
-  displayId: string,
-  generatorId: number,
-  cases: GeneratorCase[],
-): Promise<GeneratorRun> {
-  return request<GeneratorRun>(generatorRunUrl(displayId, generatorId), {
-    method: 'POST',
-    body: { cases },
-  })
-}
-
-export function getGeneratorRun(displayId: string, generatorId: number): Promise<GeneratorRun> {
-  return request<GeneratorRun>(generatorRunUrl(displayId, generatorId))
-}
-
-// 某个 case 生成的输入全文；run 详情不带，按需单独取
-export function getGeneratorCaseInput(
-  displayId: string,
-  generatorId: number,
-  index: number,
-): Promise<{ input: string }> {
-  return request<{ input: string }>(
-    `${generatorRunUrl(displayId, generatorId)}/cases/${index}/input`,
-  )
 }

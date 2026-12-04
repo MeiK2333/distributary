@@ -20,10 +20,6 @@ class Settings(BaseSettings):
     port: int = 8000
     debug: bool = False
 
-    # Generator 执行限额：与题目时限解耦，造大数据可能比标程慢
-    generator_time_limit_ms: int = 10_000
-    generator_memory_limit_kib: int = 512 * 1024
-
     # Celery（与 worker/app.py 的默认值保持一致）
     broker_url: str = "redis://127.0.0.1:6379/0"
     result_backend: str = "redis://127.0.0.1:6379/1"

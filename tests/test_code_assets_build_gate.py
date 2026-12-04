@@ -17,19 +17,15 @@ from distributary.core.models import (
     Generator,
     Problem,
     Solver,
-    SolverRun,
     User,
     Validator,
 )
 from distributary.core.schemas import (
     CodeAssetCreate,
     CodeAssetUpdate,
-    GeneratorOut,
-    GeneratorPage,
     SolverCreate,
     SolverOut,
     SolverPage,
-    SolverRunBrief,
     SolverUpdate,
 )
 
@@ -43,9 +39,7 @@ _MODELS = {
 }
 
 _ROUTERS = {
-    "generator": code_assets._make_router(
-        "generator", Generator, out_schema=GeneratorOut, page_schema=GeneratorPage
-    ),
+    "generator": code_assets._make_router("generator", Generator),
     "validator": code_assets._make_router("validator", Validator),
     "checker": code_assets._make_router("checker", Checker),
     "solver": code_assets._make_router(
@@ -55,8 +49,6 @@ _ROUTERS = {
         page_schema=SolverPage,
         create_schema=SolverCreate,
         update_schema=SolverUpdate,
-        run_model=SolverRun,
-        run_brief=SolverRunBrief,
     ),
 }
 
@@ -283,15 +275,4 @@ def test_solver_standard_toggle_skips_build(db: Session, builds: _Builds) -> Non
 
     db.refresh(item)
     assert item.standard is True
-    assert builds.calls == []
-
-
-def test_solver_expected_change_skips_build(db: Session, builds: _Builds) -> None:
-    user, problem = _seed(db)
-    item = _add_asset(db, "solver", problem)
-
-    _update("solver", db, user, item.id, expected="WRONG_ANSWER")
-
-    db.refresh(item)
-    assert item.expected == "WRONG_ANSWER"
     assert builds.calls == []

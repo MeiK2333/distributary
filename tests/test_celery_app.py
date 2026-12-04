@@ -1,7 +1,7 @@
 import threading
 
 from distributary.worker.app import app
-from distributary.worker.tasks import run_solver
+from distributary.worker.tasks import check_build
 
 
 def test_app_is_current_in_other_threads() -> None:
@@ -9,7 +9,7 @@ def test_app_is_current_in_other_threads() -> None:
     seen: list[object] = []
 
     def probe() -> None:
-        seen.append(run_solver.app)
+        seen.append(check_build.app)
 
     thread = threading.Thread(target=probe)
     thread.start()

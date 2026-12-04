@@ -1,6 +1,4 @@
-from datetime import datetime
-
-from sqlalchemy import JSON, DateTime, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from distributary.core.db import Base, TimestampMixin
@@ -51,8 +49,6 @@ class Test(TimestampMixin, Base):
 
 
 class Generator(TimestampMixin, Base):
-    """代码资源 + 它当前这一次执行（run）的状态；逐 case 的请求与结果在 GeneratorRunCase。"""
-
     __tablename__ = "generators"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -61,57 +57,6 @@ class Generator(TimestampMixin, Base):
     problem_id: Mapped[int] = mapped_column(
         ForeignKey("problems.id", ondelete="CASCADE"), index=True
     )
-    # 当前批次号；0 表示从未执行，每次新建 run 自增
-    run_batch: Mapped[int] = mapped_column(default=0)
-    # pending / running / done / error；从未执行为 None
-    run_status: Mapped[str | None] = mapped_column(String(16), default=None)
-    # 全部 case 都成功；结束后才有值
-    run_ok: Mapped[bool | None] = mapped_column(default=None)
-    # 仅构建失败时为 COMPILE_ERROR，成功或未到该阶段为 None
-    run_build_status: Mapped[str | None] = mapped_column(String(32), default=None)
-    run_build_log: Mapped[str] = mapped_column(Text, default="")
-    run_build_time_ms: Mapped[int] = mapped_column(default=0)
-    run_build_memory_bytes: Mapped[int] = mapped_column(default=0)
-    # 环境类错误：评测机故障 / broker 不可达 / stale
-    run_error: Mapped[str] = mapped_column(Text, default="")
-    # run 状态最后一次变化的时间；过期清扫按它判断，改代码不动它
-    run_updated_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), default=None
-    )
-
-
-class GeneratorRunCase(TimestampMixin, Base):
-    """某个 generator 一次执行（batch）里的单个 case：请求参数 + 结果，输入全文只存在这里。"""
-
-    __tablename__ = "generator_run_cases"
-    __table_args__ = (UniqueConstraint("generator_id", "batch", "index"),)
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    generator_id: Mapped[int] = mapped_column(
-        ForeignKey("generators.id", ondelete="CASCADE"), index=True
-    )
-    # 所属批次，与 Generator.run_batch 对应
-    batch: Mapped[int] = mapped_column()
-    # 批次内的序号，与请求里 cases 的位置一致
-    index: Mapped[int] = mapped_column()
-    args: Mapped[str] = mapped_column(String(1024))
-    seed: Mapped[int] = mapped_column()
-    # 还没跑到为 None
-    verdict: Mapped[str | None] = mapped_column(String(32), default=None)
-    # generator 的 stdout（UTF-8）；失败的 case 为 None
-    input: Mapped[str | None] = mapped_column(Text, default=None)
-    # 单位：字节
-    in_size: Mapped[int] = mapped_column(default=0)
-    # wall
-    time_ms: Mapped[int] = mapped_column(default=0)
-    cpu_time_ms: Mapped[int] = mapped_column(default=0)
-    memory_bytes: Mapped[int] = mapped_column(default=0)
-    exit_code: Mapped[int | None] = mapped_column(default=None)
-    signal: Mapped[int | None] = mapped_column(default=None)
-    # river 的 error
-    message: Mapped[str] = mapped_column(Text, default="")
-    # 前 8 KiB
-    stderr: Mapped[str] = mapped_column(Text, default="")
 
 
 class Validator(TimestampMixin, Base):
@@ -135,36 +80,6 @@ class Solver(TimestampMixin, Base):
         ForeignKey("problems.id", ondelete="CASCADE"), index=True
     )
     standard: Mapped[bool] = mapped_column(default=False)
-    expected: Mapped[str] = mapped_column(String(32), default="ACCEPTED")
-    # 最近一次执行的 SolverRun.id；普通整数列、不做外键（与 solver_runs.solver_id 成环）
-    last_run_id: Mapped[int | None] = mapped_column(default=None)
-
-
-class SolverRun(TimestampMixin, Base):
-    """一次 Solver 执行：构建 + 逐测试点运行的结果快照。"""
-
-    __tablename__ = "solver_runs"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    problem_id: Mapped[int] = mapped_column(
-        ForeignKey("problems.id", ondelete="CASCADE"), index=True
-    )
-    solver_id: Mapped[int] = mapped_column(
-        ForeignKey("solvers.id", ondelete="CASCADE"), index=True
-    )
-    # pending / running / done / error
-    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
-    # expected 是否满足；结束后才有值
-    ok: Mapped[bool | None] = mapped_column(default=None)
-    # 仅构建失败时为 COMPILE_ERROR，成功或未到该阶段为 None
-    build_status: Mapped[str | None] = mapped_column(String(32), default=None)
-    build_log: Mapped[str] = mapped_column(Text, default="")
-    build_time_ms: Mapped[int] = mapped_column(default=0)
-    build_memory_bytes: Mapped[int] = mapped_column(default=0)
-    # 环境类错误：评测机故障 / broker 不可达 / stale
-    error: Mapped[str] = mapped_column(Text, default="")
-    # list[SolverTestResult]；整体重新赋值才会落库，不要原地 append
-    results: Mapped[list[dict]] = mapped_column(JSON, default=list)
 
 
 class Checker(TimestampMixin, Base):
