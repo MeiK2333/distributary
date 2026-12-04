@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from distributary.core.verdict import Verdict
+
 DisplayFormat = Literal["html", "markdown", "plain", "latex"]
 JudgeMode = Literal["standard", "special"]
 JudgeStyle = Literal["acm", "oi"]
@@ -152,10 +154,75 @@ class CodeAssetUpdate(BaseModel):
     code: str | None = None
 
 
-# Solver 比其他代码资源多 standard / expected 两个字段
+# Solver 的 expected 允许取值：Verdict 去掉对 solver 没有意义的两个
+SOLVER_EXPECTED_VALUES: frozenset[str] = frozenset(
+    v.value for v in Verdict if v not in (Verdict.COMPILE_ERROR, Verdict.SYSTEM_ERROR)
+)
+
+SolverRunStatus = Literal["pending", "running", "done", "error"]
+
+
+class SolverTestResult(BaseModel):
+    test_id: int
+    name: str
+    verdict: Verdict
+    matched: bool
+    # 与非空 .ans 做了比对
+    compared: bool = False
+    # wall
+    time_ms: int
+    cpu_time_ms: int
+    memory_bytes: int
+    exit_code: int | None = None
+    signal: int | None = None
+    # river 的 error
+    message: str = ""
+    # 前 8 KiB
+    stderr: str = ""
+    # 标程写入了 .ans
+    answer_updated: bool = False
+
+
+class SolverRunBrief(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    status: SolverRunStatus
+    ok: bool | None
+    build_status: Verdict | None
+    updated_at: datetime
+
+
+class SolverRunOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    solver_id: int
+    problem_id: int
+    status: SolverRunStatus
+    ok: bool | None
+    overwrite_answers: bool
+    build_status: Verdict | None
+    build_log: str
+    build_time_ms: int
+    build_memory_bytes: int
+    error: str
+    results: list[SolverTestResult]
+    created_at: datetime
+    updated_at: datetime
+
+
+class SolverRunCreate(BaseModel):
+    # 仅标程可为 True
+    overwrite_answers: bool = False
+
+
+# Solver 比其他代码资源多 standard / expected / last_run 三个字段
 class SolverOut(CodeAssetOut):
     standard: bool
-    expected: str
+    expected: Verdict
+    # 最近一次执行；由视图按 last_run_id 查出后填入
+    last_run: SolverRunBrief | None = None
 
 
 class SolverPage(BaseModel):

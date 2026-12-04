@@ -151,6 +151,7 @@ export interface CodeAssetItem {
   // 仅 solver
   standard?: boolean
   expected?: string
+  last_run?: SolverRunBrief | null
   created_at: string
   updated_at: string
 }
@@ -215,4 +216,68 @@ export function deleteCodeAsset(
   itemId: number,
 ): Promise<void> {
   return request<void>(assetUrl(displayId, kind, itemId), { method: 'DELETE' })
+}
+
+// ---- Solver 执行 ----
+
+export type SolverRunStatus = 'pending' | 'running' | 'done' | 'error'
+
+export interface SolverTestResult {
+  test_id: number
+  name: string
+  verdict: string
+  matched: boolean
+  compared: boolean
+  time_ms: number
+  cpu_time_ms: number
+  memory_bytes: number
+  exit_code: number | null
+  signal: number | null
+  message: string
+  stderr: string
+  answer_updated: boolean
+}
+
+export interface SolverRunBrief {
+  id: number
+  status: SolverRunStatus
+  ok: boolean | null
+  build_status: string | null
+  updated_at: string
+}
+
+export interface SolverRun extends SolverRunBrief {
+  solver_id: number
+  problem_id: number
+  overwrite_answers: boolean
+  build_log: string
+  build_time_ms: number
+  build_memory_bytes: number
+  error: string
+  results: SolverTestResult[]
+  created_at: string
+}
+
+function runUrl(displayId: string, solverId: number, runId?: number): string {
+  const base = `/api/problems/${encodeURIComponent(displayId)}/solver/${solverId}/runs`
+  return runId === undefined ? base : `${base}/${runId}`
+}
+
+export function startSolverRun(
+  displayId: string,
+  solverId: number,
+  overwriteAnswers: boolean,
+): Promise<SolverRun> {
+  return request<SolverRun>(runUrl(displayId, solverId), {
+    method: 'POST',
+    body: { overwrite_answers: overwriteAnswers },
+  })
+}
+
+export function getSolverRun(
+  displayId: string,
+  solverId: number,
+  runId: number,
+): Promise<SolverRun> {
+  return request<SolverRun>(runUrl(displayId, solverId, runId))
 }

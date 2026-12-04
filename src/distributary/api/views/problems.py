@@ -3,13 +3,13 @@ from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from distributary.api.security import get_current_user
 from distributary.core.config import settings
 from distributary.core.db import get_db
-from distributary.core.models import Problem, Test, User
+from distributary.core.models import Problem, SolverRun, Test, User
 from distributary.core.schemas import (
     ProblemCreate,
     ProblemOut,
@@ -160,11 +160,14 @@ def update_test(
         in_path = Path(test.in_path).expanduser()
         in_path.write_text(data, encoding="utf-8")
         test.in_size = in_path.stat().st_size
+        # 手动改过数据后标程的确认不再有效
+        test.verified = False
     data = fields.pop("output", None)
     if data is not None:
         ans_path = Path(test.ans_path).expanduser()
         ans_path.write_text(data, encoding="utf-8")
         test.ans_size = ans_path.stat().st_size
+        test.verified = False
     for field, value in fields.items():
         setattr(test, field, value)
     db.commit()
@@ -266,5 +269,7 @@ def delete_problem(
     db: Annotated[Session, Depends(get_db)],
 ) -> None:
     problem = _get_problem_or_404(db, user, display_id)
+    # 项目 SQLite 的 foreign_keys = 0，ondelete 不生效，显式删除执行记录
+    db.execute(delete(SolverRun).where(SolverRun.problem_id == problem.id))
     db.delete(problem)
     db.commit()

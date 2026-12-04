@@ -1,4 +1,4 @@
-from sqlalchemy import ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import JSON, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from distributary.core.db import Base, TimestampMixin
@@ -72,7 +72,34 @@ class Solver(TimestampMixin, Base):
     code: Mapped[str] = mapped_column(Text)
     problem_id: Mapped[int] = mapped_column(ForeignKey("problems.id"), index=True)
     standard: Mapped[bool] = mapped_column(default=False)
-    expected: Mapped[str] = mapped_column(String(16), default="ACCEPTED")
+    expected: Mapped[str] = mapped_column(String(32), default="ACCEPTED")
+    # 最近一次执行的 SolverRun.id；普通整数列、不做外键（与 solver_runs.solver_id 成环）
+    last_run_id: Mapped[int | None] = mapped_column(default=None)
+
+
+class SolverRun(TimestampMixin, Base):
+    """一次 Solver 执行：构建 + 逐测试点运行的结果快照。"""
+
+    __tablename__ = "solver_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    problem_id: Mapped[int] = mapped_column(ForeignKey("problems.id"), index=True)
+    solver_id: Mapped[int] = mapped_column(ForeignKey("solvers.id"), index=True)
+    # pending / running / done / error
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    # expected 是否满足；结束后才有值
+    ok: Mapped[bool | None] = mapped_column(default=None)
+    # 仅标程可为 True：ACCEPTED 的测试点覆盖已有 .ans
+    overwrite_answers: Mapped[bool] = mapped_column(default=False)
+    # 仅构建失败时为 COMPILE_ERROR，成功或未到该阶段为 None
+    build_status: Mapped[str | None] = mapped_column(String(32), default=None)
+    build_log: Mapped[str] = mapped_column(Text, default="")
+    build_time_ms: Mapped[int] = mapped_column(default=0)
+    build_memory_bytes: Mapped[int] = mapped_column(default=0)
+    # 环境类错误：评测机故障 / broker 不可达 / stale
+    error: Mapped[str] = mapped_column(Text, default="")
+    # list[SolverTestResult]；整体重新赋值才会落库，不要原地 append
+    results: Mapped[list[dict]] = mapped_column(JSON, default=list)
 
 
 class Checker(TimestampMixin, Base):

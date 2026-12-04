@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, h, reactive, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, h, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
+  NAlert,
   NButton,
+  NCollapse,
+  NCollapseItem,
   NDataTable,
   NForm,
   NFormItem,
@@ -20,10 +23,16 @@ import {
 import {
   createCodeAsset,
   deleteCodeAsset,
+  getSolverRun,
   listCodeAssets,
+  listTests,
+  startSolverRun,
   updateCodeAsset,
   type CodeAssetItem,
   type CodeAssetKind,
+  type SolverRun,
+  type SolverRunBrief,
+  type SolverTestResult,
 } from '@/api/problems'
 import { ApiError } from '@/api/request'
 import { useAuthModalStore } from '@/stores/authModal'
@@ -39,7 +48,7 @@ const props = defineProps<{
   hasStandardSolver?: boolean
 }>()
 
-const emit = defineEmits<{ changed: [] }>()
+const emit = defineEmits<{ changed: []; testsChanged: [] }>()
 
 const { t } = useI18n()
 const message = useMessage()
@@ -58,6 +67,13 @@ async function load() {
     const data = await listCodeAssets(props.displayId, props.kind, page.value, pageSize.value)
     items.value = data.items
     total.value = data.total
+    syncRuns()
+    if (isSolver.value) {
+      // 状态列的 n/N 需要测试点总数
+      listTests(props.displayId, 1, 1)
+        .then((tests) => (testTotal.value = tests.total))
+        .catch(() => {})
+    }
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) {
       message.error(t('problems.loginRequired'))
@@ -115,6 +131,7 @@ const form = reactive({
 const isSolver = computed(() => props.kind === 'solver')
 
 // OJ 判定全称，与 distributary.core.verdict.Verdict 的取值一致
+// COMPILE_ERROR / SYSTEM_ERROR 对 solver 没有意义，不作为期望结果
 const expectedOptions = [
   'ACCEPTED',
   'WRONG_ANSWER',
@@ -122,13 +139,13 @@ const expectedOptions = [
   'TIME_LIMIT_EXCEEDED',
   'MEMORY_LIMIT_EXCEEDED',
   'OUTPUT_LIMIT_EXCEEDED',
-  'SYSTEM_ERROR',
 ].map((v) => ({ label: v, value: v }))
 
-// 期望结果 → n-tag 类型（颜色）
+// 期望结果 / 判定 → n-tag 类型（颜色）
 const expectedTagType: Record<string, 'success' | 'error' | 'warning' | 'default'> = {
   ACCEPTED: 'success',
   WRONG_ANSWER: 'error',
+  COMPILE_ERROR: 'error',
   RUNTIME_ERROR: 'error',
   TIME_LIMIT_EXCEEDED: 'warning',
   MEMORY_LIMIT_EXCEEDED: 'warning',
@@ -230,6 +247,169 @@ async function updateField(row: CodeAssetItem, field: 'standard', value: boolean
   }
 }
 
+// ---- 执行（仅 solver）：触发、轮询、结果 ----
+
+const runs = ref<Record<number, SolverRun>>({})
+const triggering = ref<Record<number, boolean>>({})
+const testTotal = ref(0)
+const timers = new Map<number, number>()
+
+const isActive = (run: SolverRunBrief | undefined | null) =>
+  run?.status === 'pending' || run?.status === 'running'
+
+function stopPoll(solverId: number) {
+  const timer = timers.get(solverId)
+  if (timer !== undefined) {
+    window.clearInterval(timer)
+    timers.delete(solverId)
+  }
+}
+
+onUnmounted(() => timers.forEach((timer) => window.clearInterval(timer)))
+
+async function loadRun(solverId: number, runId: number): Promise<SolverRun | undefined> {
+  try {
+    const run = await getSolverRun(props.displayId, solverId, runId)
+    runs.value[solverId] = run
+    return run
+  } catch {
+    stopPoll(solverId)
+    return undefined
+  }
+}
+
+function poll(solverId: number, runId: number) {
+  stopPoll(solverId)
+  const tick = async () => {
+    const run = await loadRun(solverId, runId)
+    if (run && !isActive(run)) {
+      stopPoll(solverId)
+      // 标程可能回写了 .ans / verified，通知父组件刷新 Tests 面板与 Samples
+      if (items.value.find((item) => item.id === solverId)?.standard) emit('testsChanged')
+    }
+  }
+  void tick()
+  timers.set(solverId, window.setInterval(tick, 1000))
+}
+
+// 列表刷新后按 last_run 恢复：仍在活动的继续轮询，已结束的取一次完整结果用于摘要
+function syncRuns() {
+  if (!isSolver.value) return
+  for (const row of items.value) {
+    const brief = row.last_run
+    if (runs.value[row.id]?.id === brief?.id) continue
+    delete runs.value[row.id]
+    stopPoll(row.id)
+    if (!brief) continue
+    if (isActive(brief)) poll(row.id, brief.id)
+    else void loadRun(row.id, brief.id)
+  }
+}
+
+async function runSolver(row: CodeAssetItem, overwriteAnswers = false) {
+  triggering.value[row.id] = true
+  try {
+    const run = await startSolverRun(props.displayId, row.id, overwriteAnswers)
+    runs.value[row.id] = run
+    showResult.value = false
+    poll(row.id, run.id)
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 409) message.error(t('codeAssets.runInProgress'))
+    else message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+  } finally {
+    triggering.value[row.id] = false
+  }
+}
+
+const showResult = ref(false)
+const resultRow = ref<CodeAssetItem | null>(null)
+const resultRun = computed(() => (resultRow.value ? runs.value[resultRow.value.id] : undefined))
+
+function openResult(row: CodeAssetItem) {
+  resultRow.value = row
+  showResult.value = true
+  if (!runs.value[row.id] && row.last_run) void loadRun(row.id, row.last_run.id)
+}
+
+const runOf = (row: CodeAssetItem): SolverRunBrief | SolverRun | undefined =>
+  runs.value[row.id] ?? row.last_run ?? undefined
+
+function runStatusText(run: SolverRunBrief | SolverRun): string {
+  const results = 'results' in run ? run.results : []
+  if (run.status === 'pending') return t('codeAssets.runPending')
+  if (run.status === 'running') {
+    return results.length === 0 && !run.build_status
+      ? t('codeAssets.runBuilding')
+      : t('codeAssets.runRunning', { done: results.length, total: testTotal.value })
+  }
+  if (run.status === 'error') return t('codeAssets.runError')
+  if (run.build_status === 'COMPILE_ERROR') return t('codeAssets.runBuildFailed')
+  return `${run.ok ? '✓' : '✗'} ${results.filter((r) => r.matched).length}/${results.length}`
+}
+
+function runStatusType(run: SolverRunBrief | SolverRun): 'info' | 'success' | 'error' {
+  if (isActive(run)) return 'info'
+  return run.status === 'done' && run.ok ? 'success' : 'error'
+}
+
+function statusCell(row: CodeAssetItem) {
+  const run = runOf(row)
+  if (!run) return '—'
+  return h(
+    NTag,
+    {
+      size: 'small',
+      type: runStatusType(run),
+      bordered: false,
+      style: runs.value[row.id] ? 'cursor: pointer' : undefined,
+      onClick: () => openResult(row),
+    },
+    { default: () => runStatusText(run) },
+  )
+}
+
+const boolTag = (value: boolean) =>
+  h(NTag, { size: 'small', type: value ? 'success' : 'default', bordered: false }, () =>
+    value ? '✓' : '—',
+  )
+
+const resultColumns = computed<DataTableColumns<SolverTestResult>>(() => [
+  { title: t('codeAssets.testName'), key: 'name', minWidth: 100 },
+  {
+    title: t('codeAssets.verdict'),
+    key: 'verdict',
+    width: 210,
+    render: (row) =>
+      h(
+        NTag,
+        { size: 'small', type: expectedTagType[row.verdict] ?? 'default' },
+        {
+          default: () => row.verdict,
+        },
+      ),
+  },
+  { title: t('codeAssets.cpuMs'), key: 'cpu_time_ms', width: 90 },
+  { title: t('codeAssets.wallMs'), key: 'time_ms', width: 90 },
+  {
+    title: t('codeAssets.memoryKiB'),
+    key: 'memory_bytes',
+    width: 110,
+    render: (row) => Math.round(row.memory_bytes / 1024),
+  },
+  {
+    title: t('codeAssets.matched'),
+    key: 'matched',
+    width: 90,
+    render: (row) => boolTag(row.matched),
+  },
+  {
+    title: t('codeAssets.compared'),
+    key: 'compared',
+    width: 90,
+    render: (row) => boolTag(row.compared),
+  },
+])
+
 // ---- 删除 ----
 
 const deleting = ref(false)
@@ -296,7 +476,13 @@ function actionsCell(row: CodeAssetItem) {
   // 执行仅 Generator / Solver 有意义，放在最前；无标程时置灰并提示原因
   if (props.kind === 'generator' || props.kind === 'solver') {
     const runDisabled = props.kind === 'generator' && !props.hasStandardSolver
-    const runButton = iconButton(playIcon, () => undefined, undefined, runDisabled)
+    const running = props.kind === 'solver' && (triggering.value[row.id] || isActive(runOf(row)))
+    const runButton = iconButton(
+      playIcon,
+      () => (props.kind === 'solver' ? void runSolver(row) : undefined),
+      undefined,
+      runDisabled || running,
+    )
     if (runDisabled) {
       buttons.push(
         h(NTooltip, null, {
@@ -358,6 +544,12 @@ const columns = computed<DataTableColumns<CodeAssetItem>>(() => {
                 { default: () => row.expected },
               )
             : '—',
+      },
+      {
+        title: t('codeAssets.runStatus'),
+        key: 'last_run',
+        width: 130,
+        render: statusCell,
       },
     )
   }
@@ -433,6 +625,40 @@ const pagination = computed<PaginationProps>(() => ({
     </template>
   </n-modal>
   <n-modal
+    v-model:show="showResult"
+    preset="card"
+    style="width: min(960px, 92vw)"
+    :title="t('codeAssets.runResult')"
+    @after-leave="resultRow = null"
+  >
+    <template v-if="resultRun">
+      <n-alert v-if="resultRun.error" type="error" :bordered="false" style="margin-bottom: 12px">
+        {{ resultRun.error }}
+      </n-alert>
+      <n-collapse v-if="resultRun.build_log" style="margin-bottom: 12px">
+        <n-collapse-item :title="t('codeAssets.buildLog')" name="log">
+          <pre class="build-log">{{ resultRun.build_log }}</pre>
+        </n-collapse-item>
+      </n-collapse>
+      <n-data-table
+        v-if="resultRun.results.length"
+        :columns="resultColumns"
+        :data="resultRun.results"
+        size="small"
+      />
+    </template>
+    <template v-if="resultRow?.standard" #footer>
+      <n-popconfirm @positive-click="runSolver(resultRow, true)">
+        <template #trigger>
+          <n-button size="small" type="warning" :loading="triggering[resultRow.id]">
+            {{ t('codeAssets.overwriteAndRerun') }}
+          </n-button>
+        </template>
+        {{ t('codeAssets.overwriteConfirm') }}
+      </n-popconfirm>
+    </template>
+  </n-modal>
+  <n-modal
     v-model:show="showForm"
     preset="card"
     style="width: min(960px, 92vw)"
@@ -492,5 +718,15 @@ const pagination = computed<PaginationProps>(() => ({
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.build-log {
+  margin: 0;
+  max-height: 320px;
+  overflow: auto;
+  font-family: inherit;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
 }
 </style>
