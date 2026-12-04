@@ -108,7 +108,18 @@
     "buildFailed": "建置失敗，程式碼未儲存",
     "standard": "標準答案",
     "save": "儲存",
-    "cancel": "取消"
+    "cancel": "取消",
+    "run": "執行 Generator",
+    "runTitle": "執行 Generator #{id}（{language}）",
+    "testPrefix": "測試點前綴",
+    "cmdArgs": "命令列參數",
+    "groupCount": "組數",
+    "groupIndex": "組號",
+    "testName": "測試點名稱",
+    "commandLine": "命令列參數",
+    "generate": "生成",
+    "prefixRequired": "請輸入測試點前綴",
+    "runTodo": "Generator 執行尚未接入，不會產生測試點"
   },
   "auth": {
     "loginTitle": "登入",

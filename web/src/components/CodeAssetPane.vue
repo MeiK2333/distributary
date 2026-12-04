@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, h, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { Eta } from 'eta'
 import {
   NAlert,
   NButton,
   NDataTable,
   NForm,
   NFormItem,
+  NInput,
+  NInputNumber,
   NModal,
   NPopconfirm,
   NSelect,
@@ -108,6 +111,7 @@ const form = reactive({
 })
 
 const isSolver = computed(() => props.kind === 'solver')
+const isGenerator = computed(() => props.kind === 'generator')
 
 const languageOptions = [
   { label: 'Python', value: 'python' },
@@ -249,12 +253,34 @@ const editIcon = () =>
 const trashIcon = () =>
   h('svg', iconProps, [h('path', { d: 'M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6' })])
 
-function iconButton(icon: () => ReturnType<typeof h>, onClick: () => void, type?: 'error') {
-  return h(NButton, { size: 'small', quaternary: true, circle: true, type, onClick }, { icon })
+const playIcon = () => h('svg', iconProps, [h('path', { d: 'M7 4l13 8-13 8z' })])
+
+function iconButton(
+  icon: () => ReturnType<typeof h>,
+  onClick: () => void,
+  type?: 'error',
+  label?: string,
+) {
+  return h(
+    NButton,
+    {
+      size: 'small',
+      quaternary: true,
+      circle: true,
+      type,
+      title: label,
+      'aria-label': label,
+      onClick,
+    },
+    { icon },
+  )
 }
 
 function actionsCell(row: CodeAssetItem) {
   return h('div', { class: 'row-actions' }, [
+    ...(isGenerator.value
+      ? [iconButton(playIcon, () => openRun(row), undefined, t('codeAssets.run'))]
+      : []),
     iconButton(eyeIcon, () => openView(row)),
     iconButton(editIcon, () => openEdit(row)),
     h(
@@ -266,6 +292,79 @@ function actionsCell(row: CodeAssetItem) {
       },
     ),
   ])
+}
+
+// ---- 执行（仅 generator）：目前只有前端弹窗，生成按钮不接后端 ----
+
+const showRun = ref(false)
+const runTarget = ref<CodeAssetItem | null>(null)
+const defaultArgs = '--case=<%= no %>'
+const defaultCount = 3
+const runForm = reactive({ prefix: 'data', args: defaultArgs })
+// NInputNumber 清空时给 null
+const count = ref<number | null>(defaultCount)
+// 命令行模板：变量直接可用（no = 组号），命令行不做 HTML 转义
+const eta = new Eta({ autoEscape: false, useWith: true })
+
+interface RunGroup {
+  index: number
+  name: string
+  args: string
+}
+
+function openRun(row: CodeAssetItem) {
+  runTarget.value = row
+  runForm.prefix = 'data'
+  runForm.args = defaultArgs
+  count.value = defaultCount
+  resetGroups()
+  showRun.value = true
+}
+
+// 每组的命令行由上面的模板渲染（可用变量 no = 组号），渲染结果可在表格里逐行改
+const runGroups = ref<RunGroup[]>([])
+const templateError = ref('')
+
+function resetGroups() {
+  let error = ''
+  runGroups.value = Array.from({ length: count.value ?? 0 }, (_, i) => {
+    let args = ''
+    try {
+      args = eta.renderString(runForm.args, { no: i + 1 }).trim()
+    } catch (err) {
+      // 模板语法错误或引用了未定义的变量：命令行留空，错误显示在表单下方
+      error = err instanceof Error ? err.message : String(err)
+    }
+    return { index: i + 1, name: `${runForm.prefix}${i + 1}`, args }
+  })
+  templateError.value = error
+}
+
+watch(() => [runForm.prefix, runForm.args, count.value], resetGroups)
+
+const runColumns = computed<DataTableColumns<RunGroup>>(() => [
+  { title: t('codeAssets.groupIndex'), key: 'index', width: 70 },
+  { title: t('codeAssets.testName'), key: 'name', width: 200, ellipsis: { tooltip: true } },
+  {
+    title: t('codeAssets.commandLine'),
+    key: 'args',
+    render: (row) =>
+      h(NInput, {
+        value: row.args,
+        size: 'small',
+        onUpdateValue: (value: string) => {
+          row.args = value
+        },
+      }),
+  },
+])
+
+function generate() {
+  if (!runForm.prefix.trim()) {
+    message.error(t('codeAssets.prefixRequired'))
+    return
+  }
+  message.info(t('codeAssets.runTodo'))
 }
 
 const columns = computed<DataTableColumns<CodeAssetItem>>(() => {
@@ -306,7 +405,7 @@ const columns = computed<DataTableColumns<CodeAssetItem>>(() => {
     {
       title: t('codeAssets.actions'),
       key: 'actions',
-      width: 130,
+      width: isGenerator.value ? 160 : 130,
       render: actionsCell,
     },
   )
@@ -394,6 +493,41 @@ const pagination = computed<PaginationProps>(() => ({
       </n-button>
     </div>
   </n-modal>
+  <n-modal
+    v-model:show="showRun"
+    preset="card"
+    style="width: 720px"
+    :title="
+      runTarget
+        ? t('codeAssets.runTitle', {
+            id: runTarget.id,
+            language: languageLabel(runTarget.language),
+          })
+        : ''
+    "
+    @after-leave="runTarget = null"
+  >
+    <n-form label-placement="top">
+      <div class="run-row">
+        <n-form-item :label="t('codeAssets.testPrefix')" required>
+          <n-input v-model:value="runForm.prefix" :maxlength="64" />
+        </n-form-item>
+        <n-form-item :label="t('codeAssets.cmdArgs')">
+          <n-input v-model:value="runForm.args" />
+        </n-form-item>
+        <n-form-item :label="t('codeAssets.groupCount')">
+          <n-input-number v-model:value="count" :min="1" :max="100" style="width: 90px" />
+        </n-form-item>
+      </div>
+    </n-form>
+    <n-alert v-if="templateError" type="error" :bordered="false" style="margin-bottom: 12px">
+      {{ templateError }}
+    </n-alert>
+    <n-data-table :columns="runColumns" :data="runGroups" size="small" :max-height="360" />
+    <div class="form-actions" style="margin-top: 12px">
+      <n-button type="primary" @click="generate">{{ t('codeAssets.generate') }}</n-button>
+    </div>
+  </n-modal>
 </template>
 
 <style scoped>
@@ -421,6 +555,15 @@ const pagination = computed<PaginationProps>(() => ({
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.run-row {
+  display: flex;
+  gap: 16px;
+}
+
+.run-row > :nth-child(2) {
+  flex: 1;
 }
 
 .build-log {

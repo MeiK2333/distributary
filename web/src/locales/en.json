@@ -108,7 +108,18 @@
     "buildFailed": "Build failed, code not saved",
     "standard": "Standard",
     "save": "Save",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "run": "Run Generator",
+    "runTitle": "Run Generator #{id} ({language})",
+    "testPrefix": "Test prefix",
+    "cmdArgs": "Command-line arguments",
+    "groupCount": "Groups",
+    "groupIndex": "Group",
+    "testName": "Test name",
+    "commandLine": "Command-line arguments",
+    "generate": "Generate",
+    "prefixRequired": "Please enter the test prefix",
+    "runTodo": "Generator execution is not wired up yet; no tests are produced"
   },
   "auth": {
     "loginTitle": "Sign in",
