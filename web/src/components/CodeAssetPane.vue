@@ -26,15 +26,20 @@ import {
   deleteGeneratorRun,
   getGeneratorCaseInput,
   getGeneratorRun,
+  getValidatorRun,
   listCodeAssets,
   listGeneratorRuns,
+  listTests,
   startGeneratorRun,
+  startValidatorRun,
   updateCodeAsset,
   type CodeAssetItem,
   type CodeAssetKind,
   type GeneratorCaseInput,
   type GeneratorRun,
   type GeneratorRunBrief,
+  type TestItem,
+  type ValidatorRun,
 } from '@/api/problems'
 import { ApiError } from '@/api/request'
 import { useAuthModalStore } from '@/stores/authModal'
@@ -132,6 +137,7 @@ const form = reactive({
 
 const isSolver = computed(() => props.kind === 'solver')
 const isGenerator = computed(() => props.kind === 'generator')
+const isValidator = computed(() => props.kind === 'validator')
 
 const languageOptions = [
   { label: 'Python', value: 'python' },
@@ -301,6 +307,9 @@ function actionsCell(row: CodeAssetItem) {
   return h('div', { class: 'row-actions' }, [
     ...(isGenerator.value
       ? [iconButton(playIcon, () => openRun(row), undefined, t('codeAssets.run'))]
+      : []),
+    ...(isValidator.value
+      ? [iconButton(playIcon, () => openValidate(row), undefined, t('codeAssets.validate'))]
       : []),
     iconButton(eyeIcon, () => openView(row)),
     iconButton(editIcon, () => openEdit(row)),
@@ -679,6 +688,204 @@ const runsColumns = computed<DataTableColumns<GeneratorRunRow>>(() => [
   },
 ])
 
+// ---- 执行（仅 validator）：弹窗列出该题全部 tests，点「执行」逐个校验 ----
+// 结果只落在 run 目录里供 504 后轮询，不留历史：关掉弹窗就丢弃
+
+const VALIDATE_POLL_MS = 30 * 60 * 1000
+
+const showValidate = ref(false)
+const validateTarget = ref<CodeAssetItem | null>(null)
+const validateTests = ref<TestItem[]>([])
+const testsLoading = ref(false)
+const validating = ref(false)
+const validatePolling = ref(false)
+const validateError = ref('')
+const validateRun = ref<ValidatorRun | null>(null)
+let validateTimer: number | undefined
+
+function stopValidatePolling() {
+  if (validateTimer !== undefined) {
+    window.clearTimeout(validateTimer)
+    validateTimer = undefined
+  }
+  validatePolling.value = false
+}
+
+onBeforeUnmount(stopValidatePolling)
+watch(showValidate, (show) => {
+  if (!show) stopValidatePolling()
+})
+
+// tests 接口按页返回（page_size ≤ 100），循环取满
+async function loadAllTests() {
+  testsLoading.value = true
+  try {
+    const all: TestItem[] = []
+    let page = 1
+    for (;;) {
+      const data = await listTests(props.displayId, page, 100)
+      all.push(...data.items)
+      if (all.length >= data.total || data.items.length === 0) break
+      page++
+    }
+    validateTests.value = all
+  } catch (err) {
+    message.error(errorMessage(err))
+  } finally {
+    testsLoading.value = false
+  }
+}
+
+function openValidate(row: CodeAssetItem) {
+  validateTarget.value = row
+  validateTests.value = []
+  validateRun.value = null
+  validateError.value = ''
+  showValidate.value = true
+  void loadAllTests()
+}
+
+function clearValidate() {
+  stopValidatePolling()
+  validateTarget.value = null
+  validateTests.value = []
+  validateRun.value = null
+  validateError.value = ''
+}
+
+async function validate() {
+  const target = validateTarget.value
+  if (!target || validating.value || validatePolling.value) return
+  validating.value = true
+  validateError.value = ''
+  validateRun.value = null
+  try {
+    validateRun.value = await startValidatorRun(props.displayId, target.id, {
+      test_ids: validateTests.value.map((test) => test.id),
+    })
+  } catch (err) {
+    const runId = err instanceof ApiError ? timedOutRunId(err) : null
+    if (err instanceof ApiError && err.status === 504 && runId) {
+      // 后端等超时，任务仍在跑：改为轮询本地目录
+      validateError.value = t('codeAssets.validateTimeout')
+      pollValidate(target.id, runId)
+    } else {
+      validateError.value = errorMessage(err)
+    }
+  } finally {
+    validating.value = false
+  }
+}
+
+function pollValidate(validatorId: number, runId: string) {
+  stopValidatePolling()
+  validatePolling.value = true
+  const deadline = Date.now() + VALIDATE_POLL_MS
+  const tick = async () => {
+    try {
+      const run = await getValidatorRun(props.displayId, validatorId, runId)
+      if (run.status !== 'incomplete') {
+        stopValidatePolling()
+        validateError.value = ''
+        validateRun.value = run
+        return
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        stopValidatePolling()
+        validateError.value = errorMessage(err)
+        return
+      }
+      // 其它失败（网络抖动等）等下一次轮询
+    }
+    if (Date.now() < deadline) {
+      validateTimer = window.setTimeout(tick, 2000)
+    } else {
+      stopValidatePolling()
+      validateError.value = t('codeAssets.validatePollTimeout')
+    }
+  }
+  validateTimer = window.setTimeout(tick, 2000)
+}
+
+// 执行后按 test_id 把结果合进列表；没校验到的行（如执行期间被删的测试点）保持空白
+interface ValidateRow extends TestItem {
+  verdict: string | null
+  timeMs: number
+  info: string
+}
+
+const validateRows = computed<ValidateRow[]>(() => {
+  const cases = new Map((validateRun.value?.cases ?? []).map((item) => [item.test_id, item]))
+  return validateTests.value.map((test) => {
+    const item = cases.get(test.id)
+    return {
+      ...test,
+      verdict: item?.verdict ?? null,
+      timeMs: item?.time_ms ?? 0,
+      info: item ? [item.message, item.stderr].filter(Boolean).join('\n') : '',
+    }
+  })
+})
+
+const validateSummary = computed(() => {
+  const cases = validateRun.value?.cases
+  if (!cases || cases.length === 0) return null
+  const valid = cases.filter((item) => item.verdict === 'ACCEPTED').length
+  const invalid = cases.filter((item) => item.verdict === 'WRONG_ANSWER').length
+  return { total: cases.length, valid, invalid, broken: cases.length - valid - invalid }
+})
+
+const boolTag = (value: boolean) =>
+  h(NTag, { size: 'small', type: value ? 'success' : 'default', bordered: false }, () =>
+    value ? '✓' : '—',
+  )
+
+function verdictCell(row: ValidateRow) {
+  if (row.verdict === 'ACCEPTED') {
+    return h(NTag, { size: 'small', bordered: false, type: 'success' }, () => t('codeAssets.valid'))
+  }
+  if (row.verdict === 'WRONG_ANSWER') {
+    return h(NTag, { size: 'small', bordered: false, type: 'error' }, () => t('codeAssets.invalid'))
+  }
+  if (row.verdict === null) return '—'
+  // 崩溃 / 超限 / 环境问题：是 validator 自身的问题，不是数据不合法
+  return h(
+    NTag,
+    { size: 'small', bordered: false, type: 'warning' },
+    () => `${t('codeAssets.validatorError')} · ${row.verdict}`,
+  )
+}
+
+const validateColumns = computed<DataTableColumns<ValidateRow>>(() => [
+  { title: t('tests.name'), key: 'name', width: 120, ellipsis: { tooltip: true } },
+  {
+    title: t('tests.inSize'),
+    key: 'in_size',
+    width: 90,
+    render: (row) => formatSize(row.in_size),
+  },
+  { title: t('tests.sample'), key: 'sample', width: 60, render: (row) => boolTag(row.sample) },
+  { title: t('tests.pretest'), key: 'pretest', width: 60, render: (row) => boolTag(row.pretest) },
+  {
+    title: t('codeAssets.verdict'),
+    key: 'verdict',
+    width: 160,
+    render: verdictCell,
+  },
+  {
+    title: t('codeAssets.timeMs'),
+    key: 'timeMs',
+    width: 80,
+    render: (row) => (row.verdict === null ? '—' : `${row.timeMs} ms`),
+  },
+  {
+    title: t('codeAssets.validateInfo'),
+    key: 'info',
+    render: (row) => h('div', { class: 'validate-info' }, row.info),
+  },
+])
+
 const columns = computed<DataTableColumns<CodeAssetItem>>(() => {
   const common: DataTableColumns<CodeAssetItem> = [
     {
@@ -721,7 +928,7 @@ const columns = computed<DataTableColumns<CodeAssetItem>>(() => {
     {
       title: t('codeAssets.actions'),
       key: 'actions',
-      width: isGenerator.value ? 160 : 130,
+      width: isGenerator.value || isValidator.value ? 160 : 130,
       render: actionsCell,
     },
   )
@@ -892,6 +1099,72 @@ const pagination = computed<PaginationProps>(() => ({
       <pre class="view-content">{{ inputBox.input }}</pre>
     </template>
   </n-modal>
+  <n-modal
+    v-model:show="showValidate"
+    preset="card"
+    style="width: min(960px, 92vw)"
+    :title="
+      validateTarget
+        ? t('codeAssets.validateTitle', {
+            id: validateTarget.id,
+            language: languageLabel(validateTarget.language),
+          })
+        : ''
+    "
+    @after-leave="clearValidate"
+  >
+    <n-alert v-if="validateRun?.error" type="error" :bordered="false" style="margin-bottom: 12px">
+      {{ validateRun.error }}
+    </n-alert>
+    <n-alert
+      v-if="validateRun?.build.log"
+      type="error"
+      :bordered="false"
+      :title="t('codeAssets.runBuildFailed')"
+      style="margin-bottom: 12px"
+    >
+      <pre class="build-log">{{ validateRun.build.log }}</pre>
+    </n-alert>
+    <n-alert
+      v-if="validateSummary"
+      :type="validateSummary.invalid + validateSummary.broken === 0 ? 'success' : 'warning'"
+      :bordered="false"
+      style="margin-bottom: 12px"
+    >
+      {{ t('codeAssets.validateSummary', validateSummary) }}
+    </n-alert>
+    <n-alert
+      v-if="!testsLoading && validateTests.length === 0"
+      type="info"
+      :bordered="false"
+      style="margin-bottom: 12px"
+    >
+      {{ t('codeAssets.validateNoTests') }}
+    </n-alert>
+    <n-data-table
+      :columns="validateColumns"
+      :data="validateRows"
+      :loading="testsLoading"
+      size="small"
+      :max-height="420"
+      :row-key="(row: ValidateRow) => row.id"
+    />
+    <div class="form-actions" style="margin-top: 12px">
+      <n-button
+        type="primary"
+        :loading="validating"
+        :disabled="validatePolling || testsLoading || validateTests.length === 0"
+        @click="validate"
+      >
+        {{
+          validating || validatePolling ? t('codeAssets.validating') : t('codeAssets.validateRun')
+        }}
+      </n-button>
+    </div>
+    <n-alert v-if="validateError" type="warning" :bordered="false" style="margin-top: 12px">
+      {{ validateError }}
+    </n-alert>
+  </n-modal>
 </template>
 
 <style scoped>
@@ -950,6 +1223,15 @@ const pagination = computed<PaginationProps>(() => ({
   overflow: auto;
   font-family: inherit;
   font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.validate-info {
+  max-height: 6em;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-all;
 }

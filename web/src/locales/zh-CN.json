@@ -140,7 +140,19 @@
     "stderr": "标准错误",
     "preview": "预览",
     "inputTitle": "输入预览",
-    "inputTruncated": "输入共 {size}，仅显示前 64 KiB"
+    "inputTruncated": "输入共 {size}，仅显示前 64 KiB",
+    "validate": "执行 Validator",
+    "validateTitle": "执行 Validator #{id}（{language}）",
+    "validateRun": "执行",
+    "validating": "校验中…",
+    "validateNoTests": "该题目还没有测试点",
+    "validateSummary": "共 {total} 个测试点：{valid} 个合法，{invalid} 个不合法，{broken} 个 Validator 出错",
+    "valid": "合法",
+    "invalid": "不合法",
+    "validatorError": "Validator 出错",
+    "validateInfo": "信息",
+    "validateTimeout": "等待超时，任务仍在后台执行；结果稍后出现在这个弹窗里",
+    "validatePollTimeout": "轮询超时，结果没能取回，请重新执行"
   },
   "auth": {
     "loginTitle": "登录",

@@ -321,3 +321,58 @@ export function deleteGeneratorRun(
 ): Promise<void> {
   return request<void>(runsUrl(displayId, generatorId, runId), { method: 'DELETE' })
 }
+
+// ---- Validator 执行：结果只落在本地目录，不留历史，接口只做同步触发与目录读取 ----
+
+export interface ValidatorRunCreate {
+  test_ids: number[]
+}
+
+export interface ValidatorCaseResult {
+  test_id: number
+  name: string
+  verdict: string | null
+  time_ms: number
+  cpu_time_ms: number
+  memory_bytes: number
+  exit_code: number | null
+  signal: number | null
+  message: string
+  stderr: string
+}
+
+export type ValidatorRunStatus = 'ok' | 'failed' | 'error' | 'incomplete'
+
+export interface ValidatorRun {
+  run_id: string
+  status: ValidatorRunStatus
+  error: string
+  build: GeneratorBuild
+  cases: ValidatorCaseResult[]
+  finished_at: string | null
+}
+
+function validatorRunsUrl(displayId: string, validatorId: number, runId?: string): string {
+  const base = `/api/problems/${encodeURIComponent(displayId)}/validator/${validatorId}/runs`
+  return runId === undefined ? base : `${base}/${runId}`
+}
+
+/** 同步执行一次校验：返回这次的结果；仍在执行时后端返回 504（detail 带 run_id）。 */
+export function startValidatorRun(
+  displayId: string,
+  validatorId: number,
+  payload: ValidatorRunCreate,
+): Promise<ValidatorRun> {
+  return request<ValidatorRun>(validatorRunsUrl(displayId, validatorId), {
+    method: 'POST',
+    body: payload,
+  })
+}
+
+export function getValidatorRun(
+  displayId: string,
+  validatorId: number,
+  runId: string,
+): Promise<ValidatorRun> {
+  return request<ValidatorRun>(validatorRunsUrl(displayId, validatorId, runId))
+}

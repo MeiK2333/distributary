@@ -140,7 +140,19 @@
     "stderr": "標準錯誤",
     "preview": "預覽",
     "inputTitle": "輸入預覽",
-    "inputTruncated": "輸入共 {size}，僅顯示前 64 KiB"
+    "inputTruncated": "輸入共 {size}，僅顯示前 64 KiB",
+    "validate": "執行 Validator",
+    "validateTitle": "執行 Validator #{id}（{language}）",
+    "validateRun": "執行",
+    "validating": "校驗中…",
+    "validateNoTests": "該題目還沒有測試點",
+    "validateSummary": "共 {total} 個測試點：{valid} 個合法，{invalid} 個不合法，{broken} 個 Validator 出錯",
+    "valid": "合法",
+    "invalid": "不合法",
+    "validatorError": "Validator 出錯",
+    "validateInfo": "資訊",
+    "validateTimeout": "等待逾時，任務仍在背景執行；結果稍後出現在這個彈窗裡",
+    "validatePollTimeout": "輪詢逾時，結果沒能取回，請重新執行"
   },
   "auth": {
     "loginTitle": "登入",

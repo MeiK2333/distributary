@@ -140,7 +140,19 @@
     "stderr": "Standard error",
     "preview": "Preview",
     "inputTitle": "Input preview",
-    "inputTruncated": "Input is {size}; only the first 64 KiB is shown"
+    "inputTruncated": "Input is {size}; only the first 64 KiB is shown",
+    "validate": "Run Validator",
+    "validateTitle": "Run Validator #{id} ({language})",
+    "validateRun": "Run",
+    "validating": "Validating…",
+    "validateNoTests": "This problem has no tests yet",
+    "validateSummary": "{total} tests: {valid} valid, {invalid} invalid, {broken} validator errors",
+    "valid": "Valid",
+    "invalid": "Invalid",
+    "validatorError": "Validator error",
+    "validateInfo": "Message",
+    "validateTimeout": "Timed out waiting; the run is still going and will show up in this dialog",
+    "validatePollTimeout": "Polling timed out and the result could not be fetched, please run again"
   },
   "auth": {
     "loginTitle": "Sign in",

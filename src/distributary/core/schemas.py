@@ -236,6 +236,37 @@ class GeneratorCaseInputOut(BaseModel):
     size: int
 
 
+# ---- Validator 执行：结果只落在本地目录（result.json），不进库 ----
+
+
+class ValidatorRunCreate(BaseModel):
+    # 要校验的测试点 id 快照（弹窗里列出的全部），必须属于该题目
+    test_ids: list[int]
+
+
+class ValidatorCaseOut(BaseModel):
+    test_id: int
+    name: str = ""
+    verdict: str | None = None
+    time_ms: int = 0
+    cpu_time_ms: int = 0
+    memory_bytes: int = 0
+    exit_code: int | None = None
+    signal: int | None = None
+    message: str = ""
+    stderr: str = ""
+
+
+class ValidatorRunOut(BaseModel):
+    run_id: str
+    status: Literal["ok", "failed", "error", "incomplete"]
+    error: str = ""
+    # 构建结果与 Generator 执行同构，复用 GeneratorBuildOut
+    build: GeneratorBuildOut = Field(default_factory=GeneratorBuildOut)
+    cases: list[ValidatorCaseOut] = Field(default_factory=list)
+    finished_at: datetime | None = None
+
+
 class UserCreate(BaseModel):
     username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     password: str = Field(min_length=6, max_length=128)

@@ -36,6 +36,14 @@ class Settings(BaseSettings):
     # 同步等待一次生成结果的上限（秒），超时返回 504，任务继续执行
     generator_run_timeout_seconds: int = 300
 
+    # Validator 执行：单个测试点的时限（毫秒）与内存限额（KiB），与题目限额解耦
+    validator_time_limit_ms: int = 10000
+    validator_memory_limit_kib: int = 524288
+    # 校验结果目录的保留期（秒），下次提交时清理过期的；结果只在弹窗里一次性查看
+    validator_run_keep_seconds: int = 3600
+    # 同步等待一次校验结果的上限（秒），超时返回 504，任务继续执行
+    validator_run_timeout_seconds: int = 300
+
     # FastAPI 服务
     host: str = "127.0.0.1"
     port: int = 8000

@@ -21,7 +21,7 @@ from distributary.core.models import (
     User,
     Validator,
 )
-from distributary.core.paths import generator_dir
+from distributary.core.paths import generator_dir, validator_dir
 from distributary.core.schemas import (
     CodeAssetCreate,
     CodeAssetOut,
@@ -49,6 +49,16 @@ def _delete_generator_files(generator: Generator) -> None:
             shutil.rmtree(directory)
     except OSError as exc:
         logger.warning("清理 generator %s 的生成结果失败：%s", generator.id, exc)
+
+
+def _delete_validator_files(validator: Validator) -> None:
+    """删除 validator 后清掉它的校验结果目录；库行已提交，失败只记日志。"""
+    directory = validator_dir(validator.problem_id, validator.id)
+    try:
+        if directory.is_dir():
+            shutil.rmtree(directory)
+    except OSError as exc:
+        logger.warning("清理 validator %s 的校验结果失败：%s", validator.id, exc)
 
 
 def _ensure_language(language: str) -> None:
@@ -239,7 +249,9 @@ router = APIRouter()
 router.include_router(
     _make_router("generator", Generator, on_delete=_delete_generator_files)
 )
-router.include_router(_make_router("validator", Validator))
+router.include_router(
+    _make_router("validator", Validator, on_delete=_delete_validator_files)
+)
 router.include_router(_make_router("checker", Checker))
 router.include_router(
     _make_router(
