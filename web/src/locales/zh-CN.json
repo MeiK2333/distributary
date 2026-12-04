@@ -124,8 +124,6 @@
     "memoryKiB": "内存 KiB",
     "matched": "符合预期",
     "compared": "已比对",
-    "overwriteAndRerun": "覆盖答案并重跑",
-    "overwriteConfirm": "将用标程输出覆盖所有非空答案，确定吗？",
     "save": "保存",
     "cancel": "取消"
   },

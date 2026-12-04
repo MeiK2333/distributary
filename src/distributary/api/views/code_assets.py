@@ -29,7 +29,6 @@ from distributary.core.schemas import (
     SolverOut,
     SolverPage,
     SolverRunBrief,
-    SolverRunCreate,
     SolverRunOut,
     SolverUpdate,
 )
@@ -274,22 +273,15 @@ def create_solver_run(
     solver_id: int,
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
-    payload: SolverRunCreate | None = None,
 ) -> SolverRun:
     problem = _get_problem_or_404(db, user, display_id)
     solver = _get_asset_or_404(db, problem, Solver, "solver", solver_id)
-    overwrite = payload.overwrite_answers if payload is not None else False
     if solver.language not in LANGUAGES:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
             detail=f"unsupported language: {solver.language}",
         )
-    if overwrite and not solver.standard:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            detail="only a standard solver can overwrite answers",
-        )
-    # checker 程序尚未实现：special 模式下只允许标程执行（不比对，只生成答案）
+    # checker 程序尚未实现：special 模式下只允许标程执行（不比对）
     if problem.mode == "special" and not solver.standard:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
@@ -307,9 +299,7 @@ def create_solver_run(
             status.HTTP_409_CONFLICT, detail="solver already has a run in progress"
         )
 
-    run = SolverRun(
-        problem_id=problem.id, solver_id=solver.id, overwrite_answers=overwrite
-    )
+    run = SolverRun(problem_id=problem.id, solver_id=solver.id)
     db.add(run)
     db.flush()
     solver.last_run_id = run.id

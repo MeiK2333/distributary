@@ -179,8 +179,6 @@ class SolverTestResult(BaseModel):
     message: str = ""
     # 前 8 KiB
     stderr: str = ""
-    # 标程写入了 .ans
-    answer_updated: bool = False
 
 
 class SolverRunBrief(BaseModel):
@@ -201,7 +199,6 @@ class SolverRunOut(BaseModel):
     problem_id: int
     status: SolverRunStatus
     ok: bool | None
-    overwrite_answers: bool
     build_status: Verdict | None
     build_log: str
     build_time_ms: int
@@ -210,11 +207,6 @@ class SolverRunOut(BaseModel):
     results: list[SolverTestResult]
     created_at: datetime
     updated_at: datetime
-
-
-class SolverRunCreate(BaseModel):
-    # 仅标程可为 True
-    overwrite_answers: bool = False
 
 
 # Solver 比其他代码资源多 standard / expected / last_run 三个字段

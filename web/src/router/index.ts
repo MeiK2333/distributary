@@ -10,7 +10,12 @@ import { setPageTitle } from '@/utils/title'
 // 题目详情页的动态标题（题目标题）由视图自行调用 setPageTitle 覆盖
 const routes = [
   { path: '/', name: 'home', component: HomeView, meta: { title: 'menu.home' } },
-  { path: '/problems', name: 'problems', component: ProblemsView, meta: { title: 'problems.title' } },
+  {
+    path: '/problems',
+    name: 'problems',
+    component: ProblemsView,
+    meta: { title: 'problems.title' },
+  },
   {
     path: '/problems/:displayId',
     name: 'problem-detail',

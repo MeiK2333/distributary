@@ -53,7 +53,10 @@ const columns = computed<DataTableColumns<ProblemBrief>>(() => [
     title: t('problems.columnTitle'),
     key: 'title',
     render: (row) => {
-      const route = router.resolve({ name: 'problem-detail', params: { displayId: row.display_id } })
+      const route = router.resolve({
+        name: 'problem-detail',
+        params: { displayId: row.display_id },
+      })
       return h(
         NA,
         {

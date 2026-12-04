@@ -1,7 +1,5 @@
 import logging
-import os
 import shutil
-import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -196,7 +194,7 @@ def _run_test(
     if not _is_active(db, run_row.id):
         return None
     try:
-        return _evaluate(run_row, solver, problem, language, test, result)
+        return _evaluate(solver, problem, language, test, result)
     except OSError as exc:
         return _result(
             test, solver, Verdict.SYSTEM_ERROR, result=result, message=str(exc)
@@ -204,7 +202,6 @@ def _run_test(
 
 
 def _evaluate(
-    run_row: SolverRun,
     solver: Solver,
     problem: Problem,
     language: Language,
@@ -215,56 +212,20 @@ def _evaluate(
     if verdict is not Verdict.ACCEPTED:
         return _result(test, solver, verdict, result=result)
 
-    ans_path = Path(test.ans_path)
     try:
-        ans = ans_path.read_bytes()
+        ans = Path(test.ans_path).read_bytes()
     except FileNotFoundError:
         ans = None
-    stdout = result.stdout or b""
 
     compared = False
-    answer_updated = False
-    # special 模式的标程、显式覆盖的标程不做比对：标程的职责是生成答案
-    skip_compare = solver.standard and (
-        problem.mode == "special" or run_row.overwrite_answers
-    )
+    # checker 程序尚未实现：special 模式的标程不比对
+    skip_compare = solver.standard and problem.mode == "special"
     if ans and not skip_compare:
         compared = True
-        if checker.compare(stdout, ans):
-            # 只有标程确认过的答案才置 verified
-            if solver.standard:
-                test.verified = True
-        else:
+        if not checker.compare(result.stdout or b"", ans):
             verdict = Verdict.WRONG_ANSWER
-    elif solver.standard and (not ans or run_row.overwrite_answers):
-        # 默认只回写「不存在或为空」的 .ans，非空答案要覆盖必须显式请求
-        _write_answer(ans_path, stdout)
-        test.ans_size = len(stdout)
-        test.verified = True
-        answer_updated = True
 
-    return _result(
-        test,
-        solver,
-        verdict,
-        result=result,
-        compared=compared,
-        answer_updated=answer_updated,
-    )
-
-
-def _write_answer(path: Path, data: bytes) -> None:
-    """先写同目录临时文件再 os.replace，避免读到半截答案；权限沿用原文件。"""
-    mode = path.stat().st_mode & 0o777 if path.exists() else 0o644
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".ans-")
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(data)
-        os.chmod(tmp, mode)
-        os.replace(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    return _result(test, solver, verdict, result=result, compared=compared)
 
 
 def _result(
@@ -274,7 +235,6 @@ def _result(
     *,
     result: ExecResult | None = None,
     compared: bool = False,
-    answer_updated: bool = False,
     message: str = "",
 ) -> SolverTestResult:
     return SolverTestResult(
@@ -294,5 +254,4 @@ def _result(
         )
         if result
         else "",
-        answer_updated=answer_updated,
     )

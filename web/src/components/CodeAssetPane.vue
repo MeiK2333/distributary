@@ -48,7 +48,7 @@ const props = defineProps<{
   hasStandardSolver?: boolean
 }>()
 
-const emit = defineEmits<{ changed: []; testsChanged: [] }>()
+const emit = defineEmits<{ changed: [] }>()
 
 const { t } = useI18n()
 const message = useMessage()
@@ -282,11 +282,7 @@ function poll(solverId: number, runId: number) {
   stopPoll(solverId)
   const tick = async () => {
     const run = await loadRun(solverId, runId)
-    if (run && !isActive(run)) {
-      stopPoll(solverId)
-      // 标程可能回写了 .ans / verified，通知父组件刷新 Tests 面板与 Samples
-      if (items.value.find((item) => item.id === solverId)?.standard) emit('testsChanged')
-    }
+    if (run && !isActive(run)) stopPoll(solverId)
   }
   void tick()
   timers.set(solverId, window.setInterval(tick, 1000))
@@ -306,10 +302,10 @@ function syncRuns() {
   }
 }
 
-async function runSolver(row: CodeAssetItem, overwriteAnswers = false) {
+async function runSolver(row: CodeAssetItem) {
   triggering.value[row.id] = true
   try {
-    const run = await startSolverRun(props.displayId, row.id, overwriteAnswers)
+    const run = await startSolverRun(props.displayId, row.id)
     runs.value[row.id] = run
     showResult.value = false
     poll(row.id, run.id)
@@ -646,16 +642,6 @@ const pagination = computed<PaginationProps>(() => ({
         :data="resultRun.results"
         size="small"
       />
-    </template>
-    <template v-if="resultRow?.standard" #footer>
-      <n-popconfirm @positive-click="runSolver(resultRow, true)">
-        <template #trigger>
-          <n-button size="small" type="warning" :loading="triggering[resultRow.id]">
-            {{ t('codeAssets.overwriteAndRerun') }}
-          </n-button>
-        </template>
-        {{ t('codeAssets.overwriteConfirm') }}
-      </n-popconfirm>
     </template>
   </n-modal>
   <n-modal

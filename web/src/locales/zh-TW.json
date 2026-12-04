@@ -124,8 +124,6 @@
     "memoryKiB": "記憶體 KiB",
     "matched": "符合預期",
     "compared": "已比對",
-    "overwriteAndRerun": "覆蓋答案並重跑",
-    "overwriteConfirm": "將用標程輸出覆蓋所有非空答案，確定嗎？",
     "save": "儲存",
     "cancel": "取消"
   },

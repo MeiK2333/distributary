@@ -235,7 +235,6 @@ export interface SolverTestResult {
   signal: number | null
   message: string
   stderr: string
-  answer_updated: boolean
 }
 
 export interface SolverRunBrief {
@@ -249,7 +248,6 @@ export interface SolverRunBrief {
 export interface SolverRun extends SolverRunBrief {
   solver_id: number
   problem_id: number
-  overwrite_answers: boolean
   build_log: string
   build_time_ms: number
   build_memory_bytes: number
@@ -263,15 +261,8 @@ function runUrl(displayId: string, solverId: number, runId?: number): string {
   return runId === undefined ? base : `${base}/${runId}`
 }
 
-export function startSolverRun(
-  displayId: string,
-  solverId: number,
-  overwriteAnswers: boolean,
-): Promise<SolverRun> {
-  return request<SolverRun>(runUrl(displayId, solverId), {
-    method: 'POST',
-    body: { overwrite_answers: overwriteAnswers },
-  })
+export function startSolverRun(displayId: string, solverId: number): Promise<SolverRun> {
+  return request<SolverRun>(runUrl(displayId, solverId), { method: 'POST' })
 }
 
 export function getSolverRun(

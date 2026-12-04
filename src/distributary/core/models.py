@@ -101,8 +101,6 @@ class SolverRun(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
     # expected 是否满足；结束后才有值
     ok: Mapped[bool | None] = mapped_column(default=None)
-    # 仅标程可为 True：ACCEPTED 的测试点覆盖已有 .ans
-    overwrite_answers: Mapped[bool] = mapped_column(default=False)
     # 仅构建失败时为 COMPILE_ERROR，成功或未到该阶段为 None
     build_status: Mapped[str | None] = mapped_column(String(32), default=None)
     build_log: Mapped[str] = mapped_column(Text, default="")

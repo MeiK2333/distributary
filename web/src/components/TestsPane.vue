@@ -30,7 +30,7 @@ import { ApiError } from '@/api/request'
 import { useAuthModalStore } from '@/stores/authModal'
 import CopyButton from '@/components/CopyButton.vue'
 
-const props = defineProps<{ displayId: string; judgeStyle: 'acm' | 'oi'; refreshKey?: number }>()
+const props = defineProps<{ displayId: string; judgeStyle: 'acm' | 'oi' }>()
 const emit = defineEmits<{ changed: []; goto: [tab: string] }>()
 
 const { t } = useI18n()
@@ -69,9 +69,6 @@ async function load() {
 }
 
 watch(() => [props.displayId, page.value] as const, load, { immediate: true })
-
-// 父组件在标程执行完后递增 refreshKey，重新拉取列表（.ans / verified 可能已变）
-watch(() => props.refreshKey, load)
 
 // 登录框关闭（含登录成功）后若已持有 token，则重新加载列表
 watch(

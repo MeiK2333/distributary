@@ -147,14 +147,6 @@ async function reloadSolverStatus() {
   }
 }
 
-// 标程执行完可能回写 .ans / verified：刷新 Tests 面板与概览 Samples
-const testsVersion = ref(0)
-
-function onTestsChanged() {
-  testsVersion.value++
-  reloadSamples()
-}
-
 // 登录框关闭（含登录成功）后若已持有 token，则重新加载
 watch(
   () => authModalStore.modal,
@@ -439,7 +431,6 @@ async function save() {
           v-if="tab === 'tests'"
           :display-id="problem?.display_id ?? ''"
           :judge-style="problem?.style ?? 'acm'"
-          :refresh-key="testsVersion"
           @changed="reloadSamples"
           @goto="activeTab = $event"
         />
@@ -449,7 +440,6 @@ async function save() {
           :kind="tab"
           :has-standard-solver="hasStandardSolver"
           @changed="reloadSolverStatus"
-          @tests-changed="onTestsChanged"
         />
         <n-empty v-else :description="t('problem.tabPlaceholder')" style="padding: 48px 0" />
       </n-tab-pane>

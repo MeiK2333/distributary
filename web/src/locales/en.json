@@ -124,8 +124,6 @@
     "memoryKiB": "Memory KiB",
     "matched": "As expected",
     "compared": "Compared",
-    "overwriteAndRerun": "Overwrite answers and rerun",
-    "overwriteConfirm": "All non-empty answers will be overwritten by the standard solver output. Continue?",
     "save": "Save",
     "cancel": "Cancel"
   },
