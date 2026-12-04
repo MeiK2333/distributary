@@ -226,3 +226,4 @@ __marimo__/
 AGENTS.md
 PLAN.md
 scripts/after-rebuild.sh
+scripts/seed/
