@@ -1,15 +1,17 @@
+import logging
+import shutil
 from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from distributary.api.security import get_current_user
 from distributary.core.config import settings
 from distributary.core.db import get_db
-from distributary.core.models import Problem, SolverRun, Test, User
+from distributary.core.models import Problem, Test, User
 from distributary.core.schemas import (
     ProblemCreate,
     ProblemOut,
@@ -24,6 +26,7 @@ from distributary.core.schemas import (
 )
 
 router = APIRouter(prefix="/problems", tags=["problems"])
+logger = logging.getLogger(__name__)
 
 
 def _display_id_exists(db: Session, user: User, display_id: str) -> bool:
@@ -119,6 +122,13 @@ def _read_test_file(path: str) -> str:
         return Path(path).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ""
+
+
+def _unlink_test_files(tests: list[Test]) -> None:
+    """删除测试点的 .in / .ans 文件；库行由调用方负责。"""
+    for test in tests:
+        Path(test.in_path).expanduser().unlink(missing_ok=True)
+        Path(test.ans_path).expanduser().unlink(missing_ok=True)
 
 
 @router.get("/{display_id}/samples", response_model=list[SampleOut])
@@ -228,6 +238,11 @@ def delete_test(
     test = _get_test_or_404(db, user, display_id, test_id)
     db.delete(test)
     db.commit()
+    # 库行已提交，文件清理失败只记日志
+    try:
+        _unlink_test_files([test])
+    except OSError as exc:
+        logger.warning("清理测试点 %s 的文件失败：%s", test.id, exc)
 
 
 @router.get("/{display_id}", response_model=ProblemOut)
@@ -269,7 +284,15 @@ def delete_problem(
     db: Annotated[Session, Depends(get_db)],
 ) -> None:
     problem = _get_problem_or_404(db, user, display_id)
-    # 项目 SQLite 的 foreign_keys = 0，ondelete 不生效，显式删除执行记录
-    db.execute(delete(SolverRun).where(SolverRun.problem_id == problem.id))
+    tests = db.scalars(select(Test).where(Test.problem_id == problem.id)).all()
+    # 子表行由外键级联删除
     db.delete(problem)
     db.commit()
+    # 库已提交，文件清理失败只记日志
+    directory = Path(settings.testdata_dir).expanduser() / str(problem.id)
+    try:
+        _unlink_test_files(tests)
+        if directory.is_dir():
+            shutil.rmtree(directory)
+    except OSError as exc:
+        logger.warning("清理题目 %s 的测试数据失败：%s", display_id, exc)

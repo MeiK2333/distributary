@@ -3,7 +3,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from kombu.exceptions import OperationalError
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from distributary.api.security import get_current_user
@@ -256,8 +256,7 @@ def _make_router(
                 raise HTTPException(
                     status.HTTP_409_CONFLICT, detail="solver has a run in progress"
                 )
-            # 项目 SQLite 的 foreign_keys = 0，ondelete 不生效，显式删除
-            db.execute(delete(SolverRun).where(SolverRun.solver_id == item.id))
+        # SolverRun 等子表行由外键级联删除
         db.delete(item)
         db.commit()
 

@@ -1,7 +1,7 @@
 from collections.abc import Iterator
 from datetime import datetime
 
-from sqlalchemy import DateTime, create_engine, func
+from sqlalchemy import DateTime, create_engine, event, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from distributary.core.config import settings
@@ -29,6 +29,17 @@ _connect_args = (
 
 engine = create_engine(settings.database_url, connect_args=_connect_args)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+
+def _enable_foreign_keys(dbapi_connection, _connection_record) -> None:
+    """SQLite 默认 foreign_keys = OFF；开启后 ondelete 级联才生效。"""
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.close()
+
+
+if engine.dialect.name == "sqlite":
+    event.listen(engine, "connect", _enable_foreign_keys)
 
 
 def create_all() -> None:

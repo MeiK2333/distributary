@@ -38,7 +38,9 @@ class Test(TimestampMixin, Base):
     in_size: Mapped[int] = mapped_column(default=0)
     ans_size: Mapped[int] = mapped_column(default=0)
     score: Mapped[int] = mapped_column(default=0)
-    problem_id: Mapped[int] = mapped_column(ForeignKey("problems.id"), index=True)
+    problem_id: Mapped[int] = mapped_column(
+        ForeignKey("problems.id", ondelete="CASCADE"), index=True
+    )
     verified: Mapped[bool] = mapped_column(default=False)
     pretest: Mapped[bool] = mapped_column(default=False)
     sample: Mapped[bool] = mapped_column(default=False)
@@ -52,7 +54,9 @@ class Generator(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     language: Mapped[str] = mapped_column(String(32))
     code: Mapped[str] = mapped_column(Text)
-    problem_id: Mapped[int] = mapped_column(ForeignKey("problems.id"), index=True)
+    problem_id: Mapped[int] = mapped_column(
+        ForeignKey("problems.id", ondelete="CASCADE"), index=True
+    )
 
 
 class Validator(TimestampMixin, Base):
@@ -61,7 +65,9 @@ class Validator(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     language: Mapped[str] = mapped_column(String(32))
     code: Mapped[str] = mapped_column(Text)
-    problem_id: Mapped[int] = mapped_column(ForeignKey("problems.id"), index=True)
+    problem_id: Mapped[int] = mapped_column(
+        ForeignKey("problems.id", ondelete="CASCADE"), index=True
+    )
 
 
 class Solver(TimestampMixin, Base):
@@ -70,7 +76,9 @@ class Solver(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     language: Mapped[str] = mapped_column(String(32))
     code: Mapped[str] = mapped_column(Text)
-    problem_id: Mapped[int] = mapped_column(ForeignKey("problems.id"), index=True)
+    problem_id: Mapped[int] = mapped_column(
+        ForeignKey("problems.id", ondelete="CASCADE"), index=True
+    )
     standard: Mapped[bool] = mapped_column(default=False)
     expected: Mapped[str] = mapped_column(String(32), default="ACCEPTED")
     # 最近一次执行的 SolverRun.id；普通整数列、不做外键（与 solver_runs.solver_id 成环）
@@ -83,8 +91,12 @@ class SolverRun(TimestampMixin, Base):
     __tablename__ = "solver_runs"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    problem_id: Mapped[int] = mapped_column(ForeignKey("problems.id"), index=True)
-    solver_id: Mapped[int] = mapped_column(ForeignKey("solvers.id"), index=True)
+    problem_id: Mapped[int] = mapped_column(
+        ForeignKey("problems.id", ondelete="CASCADE"), index=True
+    )
+    solver_id: Mapped[int] = mapped_column(
+        ForeignKey("solvers.id", ondelete="CASCADE"), index=True
+    )
     # pending / running / done / error
     status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
     # expected 是否满足；结束后才有值
@@ -108,7 +120,9 @@ class Checker(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     language: Mapped[str] = mapped_column(String(32))
     code: Mapped[str] = mapped_column(Text)
-    problem_id: Mapped[int] = mapped_column(ForeignKey("problems.id"), index=True)
+    problem_id: Mapped[int] = mapped_column(
+        ForeignKey("problems.id", ondelete="CASCADE"), index=True
+    )
 
 
 class User(TimestampMixin, Base):
