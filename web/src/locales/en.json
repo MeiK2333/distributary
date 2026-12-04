@@ -104,6 +104,8 @@
     "created": "Created",
     "updated": "Saved",
     "languageRequired": "Please select a language",
+    "building": "Building…",
+    "buildFailed": "Build failed, code not saved",
     "standard": "Standard",
     "standardRequiresAc": "Only a solver with expected ACCEPTED can be marked as standard",
     "expected": "Expected verdict",

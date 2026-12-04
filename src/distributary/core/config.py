@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     broker_url: str = "redis://127.0.0.1:6379/0"
     result_backend: str = "redis://127.0.0.1:6379/1"
 
+    # 代码资源入库前的构建门禁：同步等待 distributary.build.check 结果的上限（秒），
+    # 要大于构建 wall（60 s）并留出排队余量
+    build_check_timeout_seconds: int = 90
+
     # JWT 认证：secret 生产环境必须覆盖，过期时间单位为小时
     jwt_secret: str = "dev-secret-change-me-with-a-long-random-value"
     jwt_expire_hours: int = 24

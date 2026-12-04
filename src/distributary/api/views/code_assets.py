@@ -3,6 +3,7 @@ import shlex
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
+from celery.exceptions import CeleryError
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from kombu.exceptions import OperationalError
 from sqlalchemy import func, select, update
@@ -44,7 +45,7 @@ from distributary.core.schemas import (
     SolverRunOut,
     SolverUpdate,
 )
-from distributary.worker.tasks import run_generator, run_solver
+from distributary.worker.tasks import check_build, run_generator, run_solver
 
 CodeAssetModel = Generator | Validator | Checker | Solver
 RunModel = type[SolverRun]
@@ -156,6 +157,38 @@ def _ensure_language(language: str) -> None:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, detail=f"unsupported language: {language}"
         )
+
+
+def _ensure_buildable(language: str, code: str) -> None:
+    """入库前在沙盒里构建一次：构建失败 400（带编译器日志），队列 / 环境问题 503。
+
+    构建走 Celery（`distributary.build.check`），API 只投递并同步等结果，不直接碰沙盒。
+    """
+    try:
+        outcome = check_build.delay(language, code).get(
+            timeout=settings.build_check_timeout_seconds
+        )
+    except OperationalError as exc:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, detail="task queue unavailable"
+        ) from exc
+    except CeleryError as exc:
+        # 等待超时 / 任务被撤销 / worker 丢失
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"build check unavailable: {exc}",
+        ) from exc
+    if outcome["status"] == "ok":
+        return
+    if outcome["status"] == "failed":
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            detail={"message": "build failed", "build_log": outcome["log"]},
+        )
+    raise HTTPException(
+        status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail=f"build environment unavailable: {outcome['error']}",
+    )
 
 
 def _ensure_expected(expected: str) -> None:
@@ -284,6 +317,7 @@ def _make_router(
             _ensure_standard_solver(data["standard"], data["expected"])
             if data["standard"]:
                 _unset_other_standard(db, problem.id, None)
+        _ensure_buildable(data["language"], data["code"])
         item = model(**data, problem_id=problem.id)
         db.add(item)
         db.commit()
@@ -320,6 +354,11 @@ def _make_router(
             )
             if data.get("standard", item.standard):
                 _unset_other_standard(db, item.problem_id, item.id)
+        language = data.get("language", item.language)
+        code = data.get("code", item.code)
+        # 只在代码或语言真的变了时才构建：行内改 standard / expected、原样保存都不构建
+        if (language, code) != (item.language, item.code):
+            _ensure_buildable(language, code)
         for field, value in data.items():
             setattr(item, field, value)
         db.commit()

@@ -12,7 +12,17 @@ export function clearToken(): void {
   localStorage.removeItem(TOKEN_KEY)
 }
 
-/** 后端返回的非 2xx 响应；data 为响应体（JSON 或原始文本），message 优先取其中的 detail 字符串。 */
+/** detail 是字符串就用它；是对象（如构建失败带 build_log）就取其中的 message。 */
+function errorMessage(data: unknown, detail: unknown): string {
+  if (typeof detail === 'string') return detail
+  if (typeof detail === 'object' && detail !== null) {
+    const message = (detail as { message?: unknown }).message
+    if (typeof message === 'string') return message
+  }
+  return typeof data === 'string' ? data : JSON.stringify(data)
+}
+
+/** 后端返回的非 2xx 响应；data 为响应体（JSON 或原始文本），message 优先取其中的 detail。 */
 export class ApiError extends Error {
   readonly status: number
   readonly data: unknown
@@ -20,9 +30,7 @@ export class ApiError extends Error {
   constructor(status: number, data: unknown) {
     const detail =
       typeof data === 'object' ? (data as { detail?: unknown } | null)?.detail : undefined
-    super(
-      typeof detail === 'string' ? detail : typeof data === 'string' ? data : JSON.stringify(data),
-    )
+    super(errorMessage(data, detail))
     this.name = 'ApiError'
     this.status = status
     this.data = data
