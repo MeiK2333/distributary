@@ -14,6 +14,15 @@ class Settings(BaseSettings):
 
     # 测试数据存储目录，默认在用户本地数据目录下
     testdata_dir: str = "~/.local/share/distributary/testdata"
+    # 单个题目的测试数据组数限制，默认 1000 组
+    testdata_count_limit: int = 1000
+    # 单个测试数据文件的大小限制（字节），默认 64 MiB
+    testdata_file_size_limit_bytes: int = 64 * 1024 * 1024
+
+    # 单个题目的附件数量限制，默认 100 个
+    attachment_count_limit: int = 100
+    # 单个附件的大小限制（字节），默认 64 MiB
+    attachment_file_size_limit_bytes: int = 64 * 1024 * 1024
 
     # FastAPI 服务
     host: str = "127.0.0.1"
