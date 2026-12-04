@@ -1,3 +1,6 @@
+import logging
+import shutil
+from collections.abc import Callable
 from typing import Annotated, Literal
 
 from celery.exceptions import CeleryError
@@ -18,6 +21,7 @@ from distributary.core.models import (
     User,
     Validator,
 )
+from distributary.core.paths import generator_dir
 from distributary.core.schemas import (
     CodeAssetCreate,
     CodeAssetOut,
@@ -33,6 +37,18 @@ from distributary.worker.tasks import check_build
 CodeAssetModel = Generator | Validator | Checker | Solver
 
 Kind = Literal["generator", "validator", "checker", "solver"]
+
+logger = logging.getLogger(__name__)
+
+
+def _delete_generator_files(generator: Generator) -> None:
+    """删除 generator 后清掉它的生成结果目录；库行已提交，失败只记日志。"""
+    directory = generator_dir(generator.problem_id, generator.id)
+    try:
+        if directory.is_dir():
+            shutil.rmtree(directory)
+    except OSError as exc:
+        logger.warning("清理 generator %s 的生成结果失败：%s", generator.id, exc)
 
 
 def _ensure_language(language: str) -> None:
@@ -117,6 +133,7 @@ def _make_router(
     page_schema: type = CodeAssetPage,
     create_schema: type = CodeAssetCreate,
     update_schema: type = CodeAssetUpdate,
+    on_delete: Callable[[CodeAssetModel], None] | None = None,
 ) -> APIRouter:
     prefix = f"/problems/{{display_id}}/{kind}"
     router = APIRouter(prefix=prefix, tags=[kind])
@@ -212,12 +229,16 @@ def _make_router(
         item = _get_asset_or_404(db, problem, model, kind, item_id)
         db.delete(item)
         db.commit()
+        if on_delete is not None:
+            on_delete(item)
 
     return router
 
 
 router = APIRouter()
-router.include_router(_make_router("generator", Generator))
+router.include_router(
+    _make_router("generator", Generator, on_delete=_delete_generator_files)
+)
 router.include_router(_make_router("validator", Validator))
 router.include_router(_make_router("checker", Checker))
 router.include_router(

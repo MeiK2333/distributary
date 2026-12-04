@@ -172,6 +172,70 @@ class SolverUpdate(CodeAssetUpdate):
     standard: bool | None = None
 
 
+# ---- Generator 执行：结果只落在本地目录（.in 文件 + result.json），不进库 ----
+
+
+class GeneratorCaseIn(BaseModel):
+    # 整条命令行，seed 由用户自己写在里面
+    args: str = Field(default="", max_length=4096)
+
+
+class GeneratorRunCreate(BaseModel):
+    # 组数上限在视图层校验（要读 settings，且要返回 400 而不是 422）
+    cases: list[GeneratorCaseIn]
+
+
+class GeneratorFileOut(BaseModel):
+    index: int
+    size: int
+
+
+class GeneratorRunBrief(BaseModel):
+    run_id: str
+    mtime: datetime
+    completed: bool
+    files: list[GeneratorFileOut]
+    total_bytes: int
+
+
+class GeneratorBuildOut(BaseModel):
+    status: str | None = None
+    log: str = ""
+    time_ms: int = 0
+    memory_bytes: int = 0
+
+
+class GeneratorCaseOut(BaseModel):
+    index: int
+    args: str = ""
+    verdict: str | None = None
+    in_size: int = 0
+    time_ms: int = 0
+    cpu_time_ms: int = 0
+    memory_bytes: int = 0
+    exit_code: int | None = None
+    signal: int | None = None
+    message: str = ""
+    stderr: str = ""
+
+
+class GeneratorRunOut(BaseModel):
+    run_id: str
+    status: Literal["ok", "failed", "error", "incomplete"]
+    error: str = ""
+    build: GeneratorBuildOut = Field(default_factory=GeneratorBuildOut)
+    cases: list[GeneratorCaseOut] = Field(default_factory=list)
+    files: list[GeneratorFileOut] = Field(default_factory=list)
+    total_bytes: int = 0
+    finished_at: datetime | None = None
+
+
+class GeneratorCaseInputOut(BaseModel):
+    input: str
+    truncated: bool
+    size: int
+
+
 class UserCreate(BaseModel):
     username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     password: str = Field(min_length=6, max_length=128)
