@@ -274,9 +274,9 @@ class GeneratorCaseInputOut(BaseModel):
 
 
 class GeneratorRunBrief(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+    """generator 列表里的最近一次执行摘要；状态在 generators 的 run 列上。"""
 
-    id: int
+    batch: int
     status: RunStatus
     ok: bool | None
     build_status: Verdict | None
@@ -284,9 +284,9 @@ class GeneratorRunBrief(BaseModel):
 
 
 class GeneratorRunOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+    """generator 当前这一次执行：状态来自 generators 的 run 列，cases / results 来自 case 行。"""
 
-    id: int
+    batch: int
     generator_id: int
     problem_id: int
     status: RunStatus
@@ -296,16 +296,16 @@ class GeneratorRunOut(BaseModel):
     build_time_ms: int
     build_memory_bytes: int
     error: str
-    # seed 补齐后的实际请求
+    # 本批次的全部 case（seed 补齐后的实际请求）
     cases: list[GeneratorCase]
-    # 逐 case 结果来自 GeneratorRunCase；新建的 run 没有 case 行，由视图按 index 排序填入
-    results: list[GeneratorCaseResult] = []
+    # 已跑完的 case 结果，按 index 排序；不含输入全文
+    results: list[GeneratorCaseResult]
     created_at: datetime
     updated_at: datetime
 
 
 class GeneratorOut(CodeAssetOut):
-    # 最近一次执行；由视图按 last_run_id 查出后填入
+    # 最近一次执行；从未执行为 None，由视图按 generators 的 run 列填入
     last_run: GeneratorRunBrief | None = None
 
 

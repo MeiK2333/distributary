@@ -15,7 +15,6 @@ from distributary.core.languages import LANGUAGES
 from distributary.core.models import (
     Checker,
     Generator,
-    GeneratorRun,
     GeneratorRunCase,
     Problem,
     Solver,
@@ -30,6 +29,7 @@ from distributary.core.schemas import (
     CodeAssetOut,
     CodeAssetPage,
     CodeAssetUpdate,
+    GeneratorCase,
     GeneratorCaseInputOut,
     GeneratorCaseResult,
     GeneratorOut,
@@ -47,7 +47,7 @@ from distributary.core.schemas import (
 from distributary.worker.tasks import run_generator, run_solver
 
 CodeAssetModel = Generator | Validator | Checker | Solver
-RunModel = type[SolverRun] | type[GeneratorRun]
+RunModel = type[SolverRun]
 
 Kind = Literal["generator", "validator", "checker", "solver"]
 
@@ -104,6 +104,51 @@ def _ensure_no_active_run(
     )
     if active is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=detail)
+
+
+def _ensure_generator_idle(
+    db: Session, generator: Generator, cases: int, *, detail: str
+) -> None:
+    """把 generator 上过期的活动 run 置为 error("stale")；清扫后仍在活动则 409。
+
+    Generator 的 run 状态在 generators 行上，按 run_updated_at 判断过期（改代码不动它）。
+    """
+    now = datetime.now(UTC)
+    for state in _ACTIVE:
+        cutoff = now - timedelta(
+            seconds=stale_seconds(state, settings.generator_time_limit_ms, cases=cases)
+        )
+        db.execute(
+            update(Generator)
+            .where(
+                Generator.id == generator.id,
+                Generator.run_status == state,
+                Generator.run_updated_at < cutoff,
+            )
+            .values(run_status="error", run_error="stale", run_updated_at=now),
+            # 时间比较交给数据库：会话里已加载的 run_updated_at 是 naive 的，
+            # 默认的 evaluate 同步会在 Python 侧比较而报 naive / aware 类型错误
+            execution_options={"synchronize_session": "fetch"},
+        )
+    db.commit()
+    db.refresh(generator)
+    if generator.run_status in _ACTIVE:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=detail)
+
+
+def _current_batch_cases(db: Session, generator: Generator) -> int:
+    """generator 当前批次的 case 数；过期预算按它算。"""
+    return (
+        db.scalar(
+            select(func.count())
+            .select_from(GeneratorRunCase)
+            .where(
+                GeneratorRunCase.generator_id == generator.id,
+                GeneratorRunCase.batch == generator.run_batch,
+            )
+        )
+        or 0
+    )
 
 
 def _ensure_language(language: str) -> None:
@@ -179,9 +224,20 @@ def _make_router(
     router = APIRouter(prefix=prefix, tags=[kind])
 
     def _serialize(db: Session, item: CodeAssetModel) -> Any:
-        if run_model is None:
-            return out_schema.model_validate(item)
         out = out_schema.model_validate(item)
+        if kind == "generator":
+            # run 状态就在 generators 行上
+            if item.run_batch:
+                out.last_run = GeneratorRunBrief(
+                    batch=item.run_batch,
+                    status=item.run_status,
+                    ok=item.run_ok,
+                    build_status=item.run_build_status,
+                    updated_at=item.run_updated_at,
+                )
+            return out
+        if run_model is None:
+            return out
         if item.last_run_id is not None:
             last_run = db.get(run_model, item.last_run_id)
             if last_run is not None:
@@ -288,20 +344,11 @@ def _make_router(
                 detail="solver has a run in progress",
             )
         elif kind == "generator":
-            # running 的预算按活动 run 的 case 数算
-            active = db.scalar(
-                select(GeneratorRun).where(
-                    GeneratorRun.generator_id == item.id,
-                    GeneratorRun.status.in_(_ACTIVE),
-                )
-            )
-            _ensure_no_active_run(
+            # running 的预算按当前批次的 case 数算
+            _ensure_generator_idle(
                 db,
-                GeneratorRun,
-                GeneratorRun.generator_id,
-                item.id,
-                settings.generator_time_limit_ms,
-                len(active.cases) if active else 1,
+                item,
+                _current_batch_cases(db, item),
                 detail="generator has a run in progress",
             )
         # SolverRun 等子表行由外键级联删除
@@ -390,33 +437,43 @@ def get_solver_run(
 
 
 generator_run_router = APIRouter(
-    prefix="/problems/{display_id}/generator/{generator_id}/runs", tags=["generator"]
+    prefix="/problems/{display_id}/generator/{generator_id}/run", tags=["generator"]
 )
 
 
-def _get_generator_run_or_404(
-    db: Session, generator: Generator, run_id: int
-) -> GeneratorRun:
-    run = db.scalar(
-        select(GeneratorRun).where(
-            GeneratorRun.id == run_id, GeneratorRun.generator_id == generator.id
-        )
-    )
-    if run is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="generator run not found")
-    return run
-
-
-def _generator_run_out(db: Session, run: GeneratorRun) -> GeneratorRunOut:
-    """run 详情：逐 case 结果从子表按 index 读，不带输入全文。"""
-    out = GeneratorRunOut.model_validate(run)
-    cases = db.scalars(
+def _generator_run_out(db: Session, generator: Generator) -> GeneratorRunOut:
+    """当前 run 详情：状态取 generators 的 run 列，cases / results 取当前批次的 case 行。"""
+    rows = db.scalars(
         select(GeneratorRunCase)
-        .where(GeneratorRunCase.run_id == run.id)
+        .where(
+            GeneratorRunCase.generator_id == generator.id,
+            GeneratorRunCase.batch == generator.run_batch,
+        )
         .order_by(GeneratorRunCase.index)
     ).all()
-    out.results = [GeneratorCaseResult.model_validate(case) for case in cases]
-    return out
+    return GeneratorRunOut(
+        batch=generator.run_batch,
+        generator_id=generator.id,
+        problem_id=generator.problem_id,
+        status=generator.run_status,
+        ok=generator.run_ok,
+        build_status=generator.run_build_status,
+        build_log=generator.run_build_log,
+        build_time_ms=generator.run_build_time_ms,
+        build_memory_bytes=generator.run_build_memory_bytes,
+        error=generator.run_error,
+        cases=[GeneratorCase(args=row.args, seed=row.seed) for row in rows],
+        # 还没跑到的 case 不进 results
+        results=[
+            GeneratorCaseResult.model_validate(row)
+            for row in rows
+            if row.verdict is not None
+        ],
+        created_at=min(
+            (row.created_at for row in rows), default=generator.run_updated_at
+        ),
+        updated_at=generator.run_updated_at,
+    )
 
 
 @generator_run_router.post(
@@ -428,7 +485,7 @@ def create_generator_run(
     payload: GeneratorRunCreate,
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
-) -> GeneratorRun:
+) -> GeneratorRunOut:
     problem = _get_problem_or_404(db, user, display_id)
     generator = _get_asset_or_404(db, problem, Generator, "generator", generator_id)
     if generator.language not in LANGUAGES:
@@ -444,72 +501,85 @@ def create_generator_run(
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST, detail=f"invalid args: {exc}"
             ) from exc
-        # seed 留空则随机补齐，实际取值落进 run.cases，保证可复现
+        # seed 留空则随机补齐，实际取值落进 case 行，保证可复现
         seed = case.seed if case.seed is not None else secrets.randbelow(1 << 31)
-        cases.append({"args": case.args, "seed": seed})
+        cases.append((case.args, seed))
 
-    _ensure_no_active_run(
+    _ensure_generator_idle(
         db,
-        GeneratorRun,
-        GeneratorRun.generator_id,
-        generator.id,
-        settings.generator_time_limit_ms,
+        generator,
         len(cases),
         detail="generator already has a run in progress",
     )
 
-    run = GeneratorRun(problem_id=problem.id, generator_id=generator.id, cases=cases)
-    db.add(run)
-    db.flush()
-    generator.last_run_id = run.id
+    # 请求本身就是 case 行：worker 逐行回填结果
+    batch = generator.run_batch + 1
+    for index, (args, seed) in enumerate(cases):
+        db.add(
+            GeneratorRunCase(
+                generator_id=generator.id,
+                batch=batch,
+                index=index,
+                args=args,
+                seed=seed,
+            )
+        )
+    generator.run_batch = batch
+    generator.run_status = "pending"
+    generator.run_ok = None
+    generator.run_error = ""
+    generator.run_build_status = None
+    generator.run_build_log = ""
+    generator.run_build_time_ms = 0
+    generator.run_build_memory_bytes = 0
+    generator.run_updated_at = datetime.now(UTC)
     db.commit()
     try:
-        # 消息只带主键，其余状态都在库里
-        run_generator.delay(run.id)
+        # 消息只带主键（generator + 批次），其余状态都在库里
+        run_generator.delay(generator.id, batch)
     except OperationalError as exc:
-        run.status = "error"
-        run.error = f"broker unavailable: {exc}"
+        generator.run_status = "error"
+        generator.run_error = f"broker unavailable: {exc}"
+        generator.run_updated_at = datetime.now(UTC)
         db.commit()
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE, detail="task queue unavailable"
         ) from exc
-    # 刚建的 run 还没有 case 行，results 由 response_model 取默认空列表
-    return run
+    return _generator_run_out(db, generator)
 
 
-@generator_run_router.get("/{run_id}", response_model=GeneratorRunOut)
+@generator_run_router.get("", response_model=GeneratorRunOut)
 def get_generator_run(
     display_id: str,
     generator_id: int,
-    run_id: int,
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> GeneratorRunOut:
     problem = _get_problem_or_404(db, user, display_id)
     generator = _get_asset_or_404(db, problem, Generator, "generator", generator_id)
-    return _generator_run_out(db, _get_generator_run_or_404(db, generator, run_id))
+    if not generator.run_batch:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="generator run not found")
+    return _generator_run_out(db, generator)
 
 
-@generator_run_router.get(
-    "/{run_id}/cases/{index}/input", response_model=GeneratorCaseInputOut
-)
+@generator_run_router.get("/cases/{index}/input", response_model=GeneratorCaseInputOut)
 def get_generator_case_input(
     display_id: str,
     generator_id: int,
-    run_id: int,
     index: int,
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> GeneratorCaseInputOut:
     problem = _get_problem_or_404(db, user, display_id)
     generator = _get_asset_or_404(db, problem, Generator, "generator", generator_id)
-    run = _get_generator_run_or_404(db, generator, run_id)
     case = db.scalar(
         select(GeneratorRunCase).where(
-            GeneratorRunCase.run_id == run.id, GeneratorRunCase.index == index
+            GeneratorRunCase.generator_id == generator.id,
+            GeneratorRunCase.batch == generator.run_batch,
+            GeneratorRunCase.index == index,
         )
     )
-    # 失败的 case 没有输入
+    # 从未执行 / case 不存在 / 失败的 case 都没有输入
     if case is None or case.input is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="case input not found")
     return GeneratorCaseInputOut(input=case.input)
@@ -522,8 +592,6 @@ router.include_router(
         Generator,
         out_schema=GeneratorOut,
         page_schema=GeneratorPage,
-        run_model=GeneratorRun,
-        run_brief=GeneratorRunBrief,
     )
 )
 router.include_router(_make_router("validator", Validator))

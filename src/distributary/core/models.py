@@ -1,4 +1,6 @@
-from sqlalchemy import JSON, ForeignKey, String, Text, UniqueConstraint
+from datetime import datetime
+
+from sqlalchemy import JSON, DateTime, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from distributary.core.db import Base, TimestampMixin
@@ -49,6 +51,8 @@ class Test(TimestampMixin, Base):
 
 
 class Generator(TimestampMixin, Base):
+    """代码资源 + 它当前这一次执行（run）的状态；逐 case 的请求与结果在 GeneratorRunCase。"""
+
     __tablename__ = "generators"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -57,52 +61,43 @@ class Generator(TimestampMixin, Base):
     problem_id: Mapped[int] = mapped_column(
         ForeignKey("problems.id", ondelete="CASCADE"), index=True
     )
-    # 最近一次执行的 GeneratorRun.id；普通整数列、不做外键（与 generator_runs.generator_id 成环）
-    last_run_id: Mapped[int | None] = mapped_column(default=None)
-
-
-class GeneratorRun(TimestampMixin, Base):
-    """一次 Generator 执行：构建结果 + 请求快照；逐 case 的结果见 GeneratorRunCase。"""
-
-    __tablename__ = "generator_runs"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    problem_id: Mapped[int] = mapped_column(
-        ForeignKey("problems.id", ondelete="CASCADE"), index=True
-    )
-    generator_id: Mapped[int] = mapped_column(
-        ForeignKey("generators.id", ondelete="CASCADE"), index=True
-    )
-    # pending / running / done / error
-    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    # 当前批次号；0 表示从未执行，每次新建 run 自增
+    run_batch: Mapped[int] = mapped_column(default=0)
+    # pending / running / done / error；从未执行为 None
+    run_status: Mapped[str | None] = mapped_column(String(16), default=None)
     # 全部 case 都成功；结束后才有值
-    ok: Mapped[bool | None] = mapped_column(default=None)
+    run_ok: Mapped[bool | None] = mapped_column(default=None)
     # 仅构建失败时为 COMPILE_ERROR，成功或未到该阶段为 None
-    build_status: Mapped[str | None] = mapped_column(String(32), default=None)
-    build_log: Mapped[str] = mapped_column(Text, default="")
-    build_time_ms: Mapped[int] = mapped_column(default=0)
-    build_memory_bytes: Mapped[int] = mapped_column(default=0)
+    run_build_status: Mapped[str | None] = mapped_column(String(32), default=None)
+    run_build_log: Mapped[str] = mapped_column(Text, default="")
+    run_build_time_ms: Mapped[int] = mapped_column(default=0)
+    run_build_memory_bytes: Mapped[int] = mapped_column(default=0)
     # 环境类错误：评测机故障 / broker 不可达 / stale
-    error: Mapped[str] = mapped_column(Text, default="")
-    # 请求快照 list[GeneratorCase]；整体重新赋值才会落库，不要原地 append
-    cases: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    run_error: Mapped[str] = mapped_column(Text, default="")
+    # run 状态最后一次变化的时间；过期清扫按它判断，改代码不动它
+    run_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=None
+    )
 
 
 class GeneratorRunCase(TimestampMixin, Base):
-    """一次 Generator 执行里单个 case 的结果；生成的输入全文只存在这里。"""
+    """某个 generator 一次执行（batch）里的单个 case：请求参数 + 结果，输入全文只存在这里。"""
 
     __tablename__ = "generator_run_cases"
-    __table_args__ = (UniqueConstraint("run_id", "index"),)
+    __table_args__ = (UniqueConstraint("generator_id", "batch", "index"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    run_id: Mapped[int] = mapped_column(
-        ForeignKey("generator_runs.id", ondelete="CASCADE"), index=True
+    generator_id: Mapped[int] = mapped_column(
+        ForeignKey("generators.id", ondelete="CASCADE"), index=True
     )
-    # run 内的序号，与 GeneratorRun.cases 的位置一致
+    # 所属批次，与 Generator.run_batch 对应
+    batch: Mapped[int] = mapped_column()
+    # 批次内的序号，与请求里 cases 的位置一致
     index: Mapped[int] = mapped_column()
     args: Mapped[str] = mapped_column(String(1024))
     seed: Mapped[int] = mapped_column()
-    verdict: Mapped[str] = mapped_column(String(32))
+    # 还没跑到为 None
+    verdict: Mapped[str | None] = mapped_column(String(32), default=None)
     # generator 的 stdout（UTF-8）；失败的 case 为 None
     input: Mapped[str | None] = mapped_column(Text, default=None)
     # 单位：字节

@@ -151,7 +151,7 @@ export interface CodeAssetItem {
   // 仅 solver
   standard?: boolean
   expected?: string
-  last_run?: SolverRunBrief | null
+  last_run?: SolverRunBrief | GeneratorRunBrief | null
   created_at: string
   updated_at: string
 }
@@ -296,8 +296,10 @@ export interface GeneratorCaseResult {
   stderr: string
 }
 
+// ---- Generator 执行：run 状态在 generators 行上，接口只有"当前这一次" ----
+
 export interface GeneratorRunBrief {
-  id: number
+  batch: number
   status: RunStatus
   ok: boolean | null
   build_status: string | null
@@ -314,12 +316,10 @@ export interface GeneratorRun extends GeneratorRunBrief {
   cases: GeneratorCase[]
   results: GeneratorCaseResult[]
   created_at: string
-  updated_at: string
 }
 
-function generatorRunUrl(displayId: string, generatorId: number, runId?: number): string {
-  const base = `/api/problems/${encodeURIComponent(displayId)}/generator/${generatorId}/runs`
-  return runId === undefined ? base : `${base}/${runId}`
+function generatorRunUrl(displayId: string, generatorId: number): string {
+  return `/api/problems/${encodeURIComponent(displayId)}/generator/${generatorId}/run`
 }
 
 export function startGeneratorRun(
@@ -333,22 +333,17 @@ export function startGeneratorRun(
   })
 }
 
-export function getGeneratorRun(
-  displayId: string,
-  generatorId: number,
-  runId: number,
-): Promise<GeneratorRun> {
-  return request<GeneratorRun>(generatorRunUrl(displayId, generatorId, runId))
+export function getGeneratorRun(displayId: string, generatorId: number): Promise<GeneratorRun> {
+  return request<GeneratorRun>(generatorRunUrl(displayId, generatorId))
 }
 
 // 某个 case 生成的输入全文；run 详情不带，按需单独取
 export function getGeneratorCaseInput(
   displayId: string,
   generatorId: number,
-  runId: number,
   index: number,
 ): Promise<{ input: string }> {
   return request<{ input: string }>(
-    `${generatorRunUrl(displayId, generatorId, runId)}/cases/${index}/input`,
+    `${generatorRunUrl(displayId, generatorId)}/cases/${index}/input`,
   )
 }

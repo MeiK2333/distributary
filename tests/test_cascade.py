@@ -19,7 +19,6 @@ from distributary.core.models import User
 _CHILDREN = (
     models.Test,
     models.Generator,
-    models.GeneratorRun,
     models.GeneratorRunCase,
     models.Validator,
     models.Checker,
@@ -60,12 +59,14 @@ def _seed(db: Session) -> tuple[User, models.Problem, models.Solver]:
     )
     db.commit()
     db.add(models.SolverRun(problem_id=problem.id, solver_id=solver.id))
-    run = models.GeneratorRun(problem_id=problem.id, generator_id=generator.id)
-    db.add(run)
-    db.commit()
     db.add(
         models.GeneratorRunCase(
-            run_id=run.id, index=0, args="", seed=1, verdict="ACCEPTED"
+            generator_id=generator.id,
+            batch=1,
+            index=0,
+            args="",
+            seed=1,
+            verdict="ACCEPTED",
         )
     )
     db.commit()

@@ -39,6 +39,7 @@ import {
   type GeneratorCase,
   type GeneratorCaseResult,
   type GeneratorRun,
+  type GeneratorRunBrief,
   type SolverRun,
   type SolverRunBrief,
   type SolverTestResult,
@@ -261,13 +262,14 @@ async function updateField(row: CodeAssetItem, field: 'standard', value: boolean
 // ---- 执行（仅 generator / solver）：触发、轮询、结果 ----
 
 type Run = SolverRun | GeneratorRun
+type RunBrief = SolverRunBrief | GeneratorRunBrief
 
 const runs = ref<Record<number, Run>>({})
 const triggering = ref<Record<number, boolean>>({})
 const testTotal = ref(0)
 const timers = new Map<number, number>()
 
-const isActive = (run: SolverRunBrief | undefined | null) =>
+const isActive = (run: RunBrief | undefined | null) =>
   run?.status === 'pending' || run?.status === 'running'
 
 function stopPoll(id: number) {
@@ -280,11 +282,17 @@ function stopPoll(id: number) {
 
 onUnmounted(() => timers.forEach((timer) => window.clearInterval(timer)))
 
-async function loadRun(id: number, runId: number): Promise<Run | undefined> {
+// Generator 读的是当前 run（没有 run id），Solver 仍按 run id 读
+async function loadRun(id: number, solverRunId?: number): Promise<Run | undefined> {
   try {
-    const run = isGenerator.value
-      ? await getGeneratorRun(props.displayId, id, runId)
-      : await getSolverRun(props.displayId, id, runId)
+    let run: Run
+    if (isGenerator.value) {
+      run = await getGeneratorRun(props.displayId, id)
+    } else if (solverRunId !== undefined) {
+      run = await getSolverRun(props.displayId, id, solverRunId)
+    } else {
+      return undefined
+    }
     runs.value[id] = run
     return run
   } catch {
@@ -293,10 +301,10 @@ async function loadRun(id: number, runId: number): Promise<Run | undefined> {
   }
 }
 
-function poll(id: number, runId: number) {
+function poll(id: number, solverRunId?: number) {
   stopPoll(id)
   const tick = async () => {
-    const run = await loadRun(id, runId)
+    const run = await loadRun(id, solverRunId)
     if (run && !isActive(run)) {
       stopPoll(id)
     }
@@ -305,30 +313,40 @@ function poll(id: number, runId: number) {
   timers.set(id, window.setInterval(tick, 1000))
 }
 
+// Solver 用 run id、Generator 用批次号区分是否已缓存
+function runKey(run: Run | RunBrief | null | undefined): number | undefined {
+  if (!run) return undefined
+  return 'batch' in run ? run.batch : run.id
+}
+
 // 列表刷新后按 last_run 恢复：仍在活动的继续轮询，已结束的取一次完整结果用于摘要
 function syncRuns() {
   if (!isRunnable.value) return
   for (const row of items.value) {
     const brief = row.last_run
-    if (runs.value[row.id]?.id === brief?.id) continue
+    if (runKey(runs.value[row.id]) === runKey(brief)) continue
     delete runs.value[row.id]
     stopPoll(row.id)
     if (!brief) continue
-    if (isActive(brief)) poll(row.id, brief.id)
-    else void loadRun(row.id, brief.id)
+    const solverRunId = 'id' in brief ? brief.id : undefined
+    if (isActive(brief)) poll(row.id, solverRunId)
+    else void loadRun(row.id, solverRunId)
   }
 }
 
 async function startRun(row: CodeAssetItem) {
   triggering.value[row.id] = true
   try {
-    const run = isGenerator.value
-      ? await startGeneratorRun(props.displayId, row.id, cases.value)
-      : await startSolverRun(props.displayId, row.id)
-    runs.value[row.id] = run
+    if (isGenerator.value) {
+      runs.value[row.id] = await startGeneratorRun(props.displayId, row.id, cases.value)
+      poll(row.id)
+    } else {
+      const run = await startSolverRun(props.displayId, row.id)
+      runs.value[row.id] = run
+      poll(row.id, run.id)
+    }
     showRun.value = false
     showResult.value = false
-    poll(row.id, run.id)
   } catch (err) {
     if (err instanceof ApiError && err.status === 409) message.error(t('codeAssets.runInProgress'))
     else message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
@@ -357,13 +375,15 @@ const resultRun = computed(() => (resultRow.value ? runs.value[resultRow.value.i
 function openResult(row: CodeAssetItem) {
   resultRow.value = row
   showResult.value = true
-  if (!runs.value[row.id] && row.last_run) void loadRun(row.id, row.last_run.id)
+  if (runs.value[row.id]) return
+  const brief = row.last_run
+  if (brief) void loadRun(row.id, 'id' in brief ? brief.id : undefined)
 }
 
-const runOf = (row: CodeAssetItem): SolverRunBrief | Run | undefined =>
+const runOf = (row: CodeAssetItem): RunBrief | Run | undefined =>
   runs.value[row.id] ?? row.last_run ?? undefined
 
-function runStatusText(run: SolverRunBrief | Run): string {
+function runStatusText(run: RunBrief | Run): string {
   const results: (SolverTestResult | GeneratorCaseResult)[] = 'results' in run ? run.results : []
   if (run.status === 'pending') return t('codeAssets.runPending')
   if (run.status === 'running') {
@@ -381,7 +401,7 @@ function runStatusText(run: SolverRunBrief | Run): string {
   return `${run.ok ? '✓' : '✗'} ${passed}/${results.length}`
 }
 
-function runStatusType(run: SolverRunBrief | Run): 'info' | 'success' | 'error' {
+function runStatusType(run: RunBrief | Run): 'info' | 'success' | 'error' {
   if (isActive(run)) return 'info'
   return run.status === 'done' && run.ok ? 'success' : 'error'
 }
@@ -493,15 +513,12 @@ const inputText = ref('')
 
 async function openInput(index: number) {
   const generatorId = resultRow.value?.id
-  const runId = resultRun.value?.id
-  if (generatorId === undefined || runId === undefined) return
+  if (generatorId === undefined) return
   inputText.value = ''
   inputLoading.value = true
   showInput.value = true
   try {
-    inputText.value = (
-      await getGeneratorCaseInput(props.displayId, generatorId, runId, index)
-    ).input
+    inputText.value = (await getGeneratorCaseInput(props.displayId, generatorId, index)).input
   } catch (err) {
     showInput.value = false
     message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))

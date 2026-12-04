@@ -16,5 +16,5 @@ def run_solver(run_id: int) -> None:
 
 
 @shared_task(name="distributary.generator.run")
-def run_generator(run_id: int) -> None:
-    execute_generator_run(run_id)
+def run_generator(generator_id: int, batch: int) -> None:
+    execute_generator_run(generator_id, batch)
