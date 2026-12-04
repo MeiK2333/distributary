@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # 从 Docker 镜像导出 rootfs，供 river 沙盒使用。
+# cpp rootfs 会附带 scripts/testlib.h（装到 /usr/include/testlib.h），
+# 供 testlib 版 generator/validator/checker 以 #include <testlib.h> 构建。
 # 用法: scripts/build-rootfs.sh <image> [--name <lang>] [--force]
 set -euo pipefail
 
@@ -56,6 +58,11 @@ trap cleanup EXIT
 docker create --name "$tmp_container" "$image" >/dev/null
 mkdir -p "$target"
 docker export "$tmp_container" | tar -xp --no-same-owner -C "$target"
+
+# cpp 语言附带 testlib.h，构建时 g++ 从 /usr/include 找到它
+if [[ "$name" == "cpp" ]]; then
+  install -Dm644 "$(dirname "$0")/testlib.h" "$target/usr/include/testlib.h"
+fi
 
 # PATH 取自镜像的 Config.Env，缺省回退常见默认值
 docker_path="$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$image" \
