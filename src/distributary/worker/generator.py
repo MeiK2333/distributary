@@ -153,6 +153,21 @@ def _execute(db: Session, run_row: GeneratorRun) -> None:
     run_row.ok = accepted > 0 and accepted == len(run_row.cases)
     run_row.status = "done"
     db.commit()
+    if run_row.ok:
+        _clear_earlier_runs(db, generator.id, run_id)
+
+
+def _clear_earlier_runs(db: Session, generator_id: int, run_id: int) -> None:
+    """本次 run 全部成功后，删掉同一 generator 更早的 run；case 行由外键级联删除。
+
+    只删 id 更小的：迟到的旧 worker 不会误删更新的 run。
+    """
+    db.execute(
+        delete(GeneratorRun).where(
+            GeneratorRun.generator_id == generator_id, GeneratorRun.id < run_id
+        )
+    )
+    db.commit()
 
 
 def _run_case(

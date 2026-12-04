@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 from river import ExecResult
-from sqlalchemy import create_engine, event, select
+from sqlalchemy import create_engine, event, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from distributary.core import models
@@ -26,9 +26,7 @@ def db() -> Iterator[Session]:
         yield session
 
 
-def _seed(
-    db: Session, cases: list[dict]
-) -> tuple[models.Problem, models.Generator, models.GeneratorRun]:
+def _seed_base(db: Session) -> tuple[models.Problem, models.Generator]:
     user = models.User(username="u", password_hash="x")
     db.add(user)
     db.flush()
@@ -37,11 +35,24 @@ def _seed(
     db.flush()
     gen = models.Generator(language="python", code="", problem_id=problem.id)
     db.add(gen)
-    db.flush()
+    db.commit()
+    return problem, gen
+
+
+def _new_run(
+    db: Session, problem: models.Problem, gen: models.Generator, cases: list[dict]
+) -> models.GeneratorRun:
     run = models.GeneratorRun(problem_id=problem.id, generator_id=gen.id, cases=cases)
     db.add(run)
     db.commit()
-    return problem, gen, run
+    return run
+
+
+def _seed(
+    db: Session, cases: list[dict]
+) -> tuple[models.Problem, models.Generator, models.GeneratorRun]:
+    problem, gen = _seed_base(db)
+    return problem, gen, _new_run(db, problem, gen, cases)
 
 
 def _cases(db: Session, run: models.GeneratorRun) -> list[models.GeneratorRunCase]:
@@ -52,6 +63,44 @@ def _cases(db: Session, run: models.GeneratorRun) -> list[models.GeneratorRunCas
             .order_by(models.GeneratorRunCase.index)
         ).all()
     )
+
+
+def _seed_finished_run(
+    db: Session, problem: models.Problem, gen: models.Generator, *, input_: str
+) -> models.GeneratorRun:
+    """给指定 generator 加一条已结束的 run 和一行 case。"""
+    run = models.GeneratorRun(
+        problem_id=problem.id, generator_id=gen.id, cases=[], status="done", ok=True
+    )
+    db.add(run)
+    db.flush()
+    db.add(
+        models.GeneratorRunCase(
+            run_id=run.id, index=0, args="", seed=1, verdict="ACCEPTED", input=input_
+        )
+    )
+    db.commit()
+    return run
+
+
+def _run_exists(db: Session, run: models.GeneratorRun) -> bool:
+    """按库里的行判断；批量 delete 不同步会话，db.get 可能命中过期的 identity map。"""
+    return bool(
+        db.scalar(
+            select(func.count())
+            .select_from(models.GeneratorRun)
+            .where(models.GeneratorRun.id == run.id)
+        )
+    )
+
+
+def _seed_with_earlier_run(
+    db: Session, cases: list[dict]
+) -> tuple[models.Problem, models.Generator, models.GeneratorRun, models.GeneratorRun]:
+    """历史 run 先落库（id 更小），再新建本次 run；返回 (problem, generator, run, earlier)。"""
+    problem, gen = _seed_base(db)
+    earlier = _seed_finished_run(db, problem, gen, input_="old\n")
+    return problem, gen, _new_run(db, problem, gen, cases), earlier
 
 
 def _result(
@@ -194,3 +243,53 @@ def test_execute_keeps_committed_cases_when_inputs_too_large(
 
     assert [c.input for c in _cases(db, run)] == ["12345"]
     assert run.status == "running"
+
+
+def test_execute_clears_earlier_runs_after_success(
+    db: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """全部 case 成功后删掉同一 generator 更早的 run 及其 case 行；其他 generator 不受影响。"""
+    problem, gen, run, old = _seed_with_earlier_run(db, [{"args": "", "seed": 1}])
+    other_gen = models.Generator(language="python", code="", problem_id=problem.id)
+    db.add(other_gen)
+    db.flush()
+    other = _seed_finished_run(db, problem, other_gen, input_="other\n")
+    _fake_sandbox(monkeypatch, tmp_path, results=[_result(stdout=b"new\n")])
+
+    generator._execute(db, run)
+
+    assert (run.status, run.ok) == ("done", True)
+    assert [c.input for c in _cases(db, run)] == ["new\n"]
+    assert not _run_exists(db, old)
+    assert _cases(db, old) == []
+    assert _run_exists(db, other)
+    assert [c.input for c in _cases(db, other)] == ["other\n"]
+
+
+def test_execute_keeps_earlier_runs_when_not_ok(
+    db: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """有 case 失败（ok=False）时不动历史。"""
+    _, _, run, old = _seed_with_earlier_run(db, [{"args": "", "seed": 1}])
+    _fake_sandbox(monkeypatch, tmp_path, results=[_result("RE", stderr=b"boom")])
+
+    generator._execute(db, run)
+
+    assert (run.status, run.ok) == ("done", False)
+    assert _run_exists(db, old)
+    assert [c.input for c in _cases(db, old)] == ["old\n"]
+
+
+def test_execute_keeps_newer_run_of_same_generator(
+    db: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """迟到的旧 worker 跑完时只删 id 更小的 run，更新的 run 不动。"""
+    problem, gen, run = _seed(db, [{"args": "", "seed": 1}])
+    newer = _seed_finished_run(db, problem, gen, input_="newer\n")
+    _fake_sandbox(monkeypatch, tmp_path, results=[_result(stdout=b"late\n")])
+
+    generator._execute(db, run)
+
+    assert (run.status, run.ok) == ("done", True)
+    assert _run_exists(db, newer)
+    assert [c.input for c in _cases(db, newer)] == ["newer\n"]
