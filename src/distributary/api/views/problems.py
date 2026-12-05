@@ -191,6 +191,14 @@ def update_test(
         test.ans_size = ans_path.stat().st_size
     for field, value in fields.items():
         setattr(test, field, value)
+    # 数据变了，旧的执行结论全部失效：三个节点连同来源外键一起置回未执行
+    if "input" in payload.model_fields_set or "output" in payload.model_fields_set:
+        test.validated = None
+        test.validator_id = None
+        test.solved = None
+        test.solver_id = None
+        test.checked = None
+        test.checker_id = None
     db.commit()
     return test
 

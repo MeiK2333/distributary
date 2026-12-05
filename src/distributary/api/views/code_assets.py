@@ -40,6 +40,30 @@ Kind = Literal["generator", "validator", "checker", "solver"]
 logger = logging.getLogger(__name__)
 
 
+def reset_test_stages(
+    db: Session,
+    problem_id: int,
+    *,
+    validator: bool = False,
+    solver: bool = False,
+    checker: bool = False,
+) -> None:
+    """把该题目全部测试点的执行结论置回未执行（NULL = 未执行）。
+
+    置空某个节点时其后续节点一并置空（后续结论建立在旧资源的结果上，同样失效）；
+    调用方保证传参已是带级联的前缀，例如 validator=True 时 solver / checker 必然也是 True。
+    """
+    values: dict[str, object] = {}
+    if validator:
+        values |= {"validated": None, "validator_id": None}
+    if solver:
+        values |= {"solved": None, "solver_id": None}
+    if checker:
+        values |= {"checked": None, "checker_id": None}
+    if values:
+        db.execute(update(Test).where(Test.problem_id == problem_id).values(**values))
+
+
 def _delete_validator_files(validator: Validator) -> None:
     """删除 validator 后清掉它的校验结果目录；库行已提交，失败只记日志。"""
     directory = validator_dir(validator.problem_id, validator.id)
@@ -248,6 +272,15 @@ def _make_router(
             db.execute(
                 update(Test).where(column == item.id).values(**{f"{kind}_id": None})
             )
+            # 执行流水线用「当前」的资源：资源代码变了，对应节点及其后续结论全部失效
+            if kind == "validator":
+                reset_test_stages(
+                    db, problem.id, validator=True, solver=True, checker=True
+                )
+            elif kind == "solver" and item.standard:
+                reset_test_stages(db, problem.id, solver=True, checker=True)
+            elif kind == "checker" and problem.mode == "special":
+                reset_test_stages(db, problem.id, checker=True)
         db.commit()
         if {"language", "code"} & data.keys():
             _dispatch_build_check(kind, item.id)
@@ -262,6 +295,13 @@ def _make_router(
     ) -> None:
         problem = _get_problem_or_404(db, user, display_id)
         item = _get_asset_or_404(db, problem, model, kind, item_id)
+        # 资源删了，对应节点及其后续结论随之失效（FK 由 ondelete=SET NULL 兜底，这里清结论）
+        if kind == "validator":
+            reset_test_stages(db, problem.id, validator=True, solver=True, checker=True)
+        elif kind == "solver" and item.standard:
+            reset_test_stages(db, problem.id, solver=True, checker=True)
+        elif kind == "checker" and problem.mode == "special":
+            reset_test_stages(db, problem.id, checker=True)
         db.delete(item)
         db.commit()
         if on_delete is not None:
