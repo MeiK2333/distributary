@@ -17,7 +17,8 @@ const routes = [
     meta: { title: 'problems.title' },
   },
   {
-    path: '/problems/:displayId',
+    // :tab 可选，缺省为 overview；tab 与题面渲染在同一视图内切换
+    path: '/problems/:displayId/:tab(overview|tests|generator|validator|solver|checker|attachments)?',
     name: 'problem-detail',
     component: ProblemDetailView,
     // 加载前的回退标题，加载成功后由视图替换为题目标题

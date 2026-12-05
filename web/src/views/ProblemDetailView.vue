@@ -45,7 +45,18 @@ const problem = ref<ProblemDetail | null>(null)
 const samples = ref<SampleItem[]>([])
 const loading = ref(false)
 const notFound = ref(false)
-const activeTab = ref('overview')
+const activeTab = computed(() => {
+  const tab = String(route.params.tab ?? 'overview')
+  return subTabs.value.includes(tab as (typeof subTabs.value)[number]) ? tab : 'overview'
+})
+
+// tab 绑定路由：切 tab 即跳 /problems/:displayId/:tab（overview 不带段）
+function switchTab(tab: string) {
+  if (tab === activeTab.value) return
+  const params: { displayId: string; tab?: string } = { displayId: displayId.value }
+  if (tab !== 'overview') params.tab = tab
+  void router.push({ name: 'problem-detail', params })
+}
 const message = useMessage()
 
 const displayId = computed(() => String(route.params.displayId ?? ''))
@@ -264,11 +275,12 @@ async function save() {
 
     <n-tabs
       v-else-if="problem"
-      v-model:value="activeTab"
+      :value="activeTab"
       type="line"
       animated
       class="detail-tabs"
       :theme-overrides="tabsThemeOverrides"
+      @update:value="switchTab"
     >
       <n-tab-pane name="overview" :tab="t('problem.tab_overview')" display-directive="show">
         <div class="detail-layout">
@@ -401,7 +413,7 @@ async function save() {
           :display-id="problem?.display_id ?? ''"
           :judge-style="problem?.style ?? 'acm'"
           @changed="reloadSamples"
-          @goto="activeTab = $event"
+          @goto="switchTab($event)"
         />
         <CodeAssetPane
           v-else-if="tab !== 'attachments'"
