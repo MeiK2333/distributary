@@ -101,6 +101,7 @@
     "add": "新增",
     "edit": "編輯",
     "deleteConfirm": "確定刪除該條記錄嗎？",
+    "delete": "刪除",
     "deleted": "已刪除",
     "created": "已建立",
     "updated": "已儲存",

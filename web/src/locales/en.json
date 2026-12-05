@@ -101,6 +101,7 @@
     "add": "Add",
     "edit": "Edit",
     "deleteConfirm": "Delete this entry?",
+    "delete": "Delete",
     "deleted": "Deleted",
     "created": "Created",
     "updated": "Saved",
