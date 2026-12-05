@@ -170,7 +170,8 @@ def _make_router(
                 status.HTTP_409_CONFLICT,
                 detail=f"{kind} already exists for this problem",
             ) from exc
-        if kind == "generator":
+        # Generator / Validator / Checker 保存后投递异步编译；Solver 无编译状态展示，不投递
+        if kind != "solver":
             _dispatch_build_check(kind, item.id)
         return out_schema.model_validate(item)
 
@@ -214,7 +215,7 @@ def _make_router(
                 update(Test).where(column == item.id).values(**{f"{kind}_id": None})
             )
         db.commit()
-        if kind == "generator" and {"language", "code"} & data.keys():
+        if {"language", "code"} & data.keys() and kind != "solver":
             _dispatch_build_check(kind, item.id)
         return out_schema.model_validate(item)
 

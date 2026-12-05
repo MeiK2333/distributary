@@ -32,8 +32,7 @@ import { ApiError } from '@/api/request'
 import { useAuthModalStore } from '@/stores/authModal'
 import StatementContent from '@/components/StatementContent.vue'
 import TestsPane from '@/components/TestsPane.vue'
-import CodeAssetPane from '@/components/CodeAssetPane.vue'
-import GeneratorPane from '@/components/GeneratorPane.vue'
+import SingleCodeAssetPane from '@/components/SingleCodeAssetPane.vue'
 import DualContentView from '@/components/DualContentView.vue'
 import { setPageTitle } from '@/utils/title'
 
@@ -410,12 +409,8 @@ async function save() {
           @changed="reloadSamples"
           @goto="switchTab($event)"
         />
-        <GeneratorPane
-          v-else-if="tab === 'generator'"
-          :display-id="problem?.display_id ?? ''"
-        />
-        <CodeAssetPane
-          v-else-if="tab !== 'attachments'"
+        <SingleCodeAssetPane
+          v-else-if="tab !== 'attachments' && tab !== 'solver'"
           :display-id="problem?.display_id ?? ''"
           :kind="tab"
         />

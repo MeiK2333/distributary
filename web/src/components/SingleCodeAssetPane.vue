@@ -8,6 +8,7 @@ import {
   getCodeAsset,
   listCodeAssets,
   updateCodeAsset,
+  type CodeAssetKind,
 } from '@/api/problems'
 import { ApiError } from '@/api/request'
 import { useAuthModalStore } from '@/stores/authModal'
@@ -16,7 +17,9 @@ import CopyButton from '@/components/CopyButton.vue'
 // 编辑器（CodeMirror）体积较大，按需加载
 const CodeEditor = defineAsyncComponent(() => import('./code-editor/CodeEditor.vue'))
 
-const props = defineProps<{ displayId: string }>()
+// 每题最多一个的代码资源（Generator / Validator / Checker）通用编辑面板；
+// Solver 数量不限，仍走 CodeAssetPane 的表格
+const props = defineProps<{ displayId: string; kind: CodeAssetKind }>()
 
 const { t } = useI18n()
 const message = useMessage()
@@ -28,7 +31,7 @@ const languageOptions = [
   { label: 'Java', value: 'java' },
 ]
 
-// 每题最多一个 Generator：有就加载进来编辑，没有就新建
+// 有就加载进来默认只读，点「编辑」进入编辑模式；没有则直接新建（即编辑态）
 const assetId = ref<number | null>(null)
 const language = ref('python')
 const code = ref('')
@@ -39,8 +42,6 @@ const dirty = computed(
 )
 const loading = ref(false)
 const saving = ref(false)
-
-// 只读 / 编辑模式：已有 Generator 加载后默认只读，点「编辑」进入；没有则直接新建（即编辑态）
 const editing = ref(false)
 
 function startEditing() {
@@ -96,7 +97,7 @@ function startBuildPolling() {
   const tick = async () => {
     if (assetId.value === null) return
     try {
-      const item = await getCodeAsset(props.displayId, 'generator', assetId.value)
+      const item = await getCodeAsset(props.displayId, props.kind, assetId.value)
       if (item.compiled) {
         buildStatus.value = 'ok'
         buildLog.value = ''
@@ -132,7 +133,7 @@ async function load() {
   buildLog.value = ''
   editing.value = false
   try {
-    const data = await listCodeAssets(props.displayId, 'generator', 1, 1)
+    const data = await listCodeAssets(props.displayId, props.kind, 1, 1)
     const item = data.items[0]
     if (item) {
       assetId.value = item.id
@@ -142,7 +143,6 @@ async function load() {
       buildStatus.value = item.compiled ? 'ok' : item.stderr ? 'failed' : 'idle'
       buildLog.value = item.stderr
     } else {
-      // 没有数据，直接进入新建（编辑）模式
       editing.value = true
     }
   } catch (err) {
@@ -157,7 +157,7 @@ async function load() {
   }
 }
 
-watch(() => props.displayId, load, { immediate: true })
+watch(() => [props.displayId, props.kind] as const, load, { immediate: true })
 
 watch(
   () => authModalStore.modal,
@@ -171,15 +171,13 @@ async function save() {
   saving.value = true
   try {
     if (assetId.value !== null) {
-      // 保存语义是「换行」：PATCH 返回新行，同步新 id
-      const updated = await updateCodeAsset(props.displayId, 'generator', assetId.value, {
+      await updateCodeAsset(props.displayId, props.kind, assetId.value, {
         language: language.value,
         code: code.value,
       })
-      assetId.value = updated.id
       message.success(t('codeAssets.updated'))
     } else {
-      const created = await createCodeAsset(props.displayId, 'generator', {
+      const created = await createCodeAsset(props.displayId, props.kind, {
         language: language.value,
         code: code.value,
       })
@@ -203,7 +201,7 @@ async function remove() {
   if (assetId.value === null || deleting.value) return
   deleting.value = true
   try {
-    await deleteCodeAsset(props.displayId, 'generator', assetId.value)
+    await deleteCodeAsset(props.displayId, props.kind, assetId.value)
     message.success(t('codeAssets.deleted'))
     stopBuildPolling()
     assetId.value = null

@@ -94,15 +94,13 @@ const flagSwitch = (row: TestItem, field: 'sample' | 'pretest') =>
     onUpdateValue: (value: boolean) => toggleFlag(row, field, value),
   })
 
-// ---- 查看 / 编辑数据 ----
+// ---- 查看数据 ----
 
 const showView = ref(false)
 const viewBox = ref<TestItem | null>(null)
-const viewEdit = ref(false)
 
-function openView(row: TestItem, edit = false) {
+function openView(row: TestItem) {
   viewBox.value = row
-  viewEdit.value = edit
   showView.value = true
 }
 
@@ -148,14 +146,6 @@ const trashIcon = () =>
 
 const playIcon = () => h('svg', iconProps, [h('path', { d: 'M7 4l13 8-13 8z' })])
 
-const editIcon = () =>
-  h('svg', iconProps, [
-    h('path', { d: 'M4 20h4L19 9l-4-4L4 16v4z' }),
-    h('path', { d: 'M13.5 6.5l4 4' }),
-  ])
-
-// 名称编辑将改用其他方式实现，铅笔图标保留给操作列的编辑按钮使用
-
 function iconButton(
   icon: () => ReturnType<typeof h>,
   onClick: () => void,
@@ -166,13 +156,8 @@ function iconButton(
 }
 
 function actionsCell(row: TestItem) {
-  const buttons = [iconButton(playIcon, () => undefined)]
-  // 仅网页编辑来源的测试点支持编辑
-  if (row.source === 'manual') {
-    buttons.push(iconButton(editIcon, () => openView(row, true)))
-  }
   return h('div', { class: 'row-actions' }, [
-    ...buttons,
+    iconButton(playIcon, () => undefined),
     h(
       NPopconfirm,
       { onPositiveClick: () => remove(row) },
@@ -519,7 +504,6 @@ const pagination = computed<PaginationProps>(() => ({
     v-model:show="showView"
     :display-id="displayId"
     :test="viewBox"
-    :start-in-edit="viewEdit"
     @saved="onSaved"
   />
 </template>
