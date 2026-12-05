@@ -16,6 +16,8 @@ const props = defineProps<{ displayId: string; solver: CodeAssetItem | null }>()
 const emit = defineEmits<{
   // 新建成功 / 删除成功后让父级刷新列表
   changed: []
+  // 本条被设为标程：父级把其它条目的开关同步置 false（后端互斥已生效，这里只同步显示）
+  standardSet: []
 }>()
 
 const { t } = useI18n()
@@ -166,6 +168,7 @@ async function toggleStandard(value: boolean) {
   try {
     await updateCodeAsset(props.displayId, 'solver', assetId.value, { standard: value })
     baseline.value = { ...baseline.value, standard: value }
+    if (value) emit('standardSet')
   } catch (err) {
     standard.value = prev
     message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))

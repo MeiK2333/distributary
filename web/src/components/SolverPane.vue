@@ -59,6 +59,13 @@ function add() {
   showNew.value = true
 }
 
+// 某条被设为标程后，把其它条目的开关本地同步置 false（库里互斥由后端保证）
+function clearOtherStandard(current: CodeAssetItem) {
+  items.value = items.value.map((it) =>
+    it.id === current.id || !it.standard ? it : { ...it, standard: false },
+  )
+}
+
 // 新建 / 删除成功后刷新列表；新建块随列表更新自然收起
 function onChanged() {
   showNew.value = false
@@ -71,7 +78,12 @@ function onChanged() {
   <template v-else>
     <template v-for="(item, index) in items" :key="item.id">
       <hr v-if="index > 0" class="item-divider" />
-      <SolverItemPane :display-id="displayId" :solver="item" @changed="onChanged" />
+      <SolverItemPane
+        :display-id="displayId"
+        :solver="item"
+        @changed="onChanged"
+        @standard-set="clearOtherStandard(item)"
+      />
     </template>
     <template v-if="showNew">
       <hr v-if="items.length > 0" class="item-divider" />
