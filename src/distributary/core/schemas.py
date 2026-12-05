@@ -134,6 +134,10 @@ class CodeAssetOut(BaseModel):
     language: str
     code: str
     problem_id: int
+    # 编译校验结果（异步校验接入前恒为未编译）
+    compiled: bool
+    stdout: str
+    stderr: str
     created_at: datetime
     updated_at: datetime
 

@@ -103,8 +103,6 @@
     "created": "已建立",
     "updated": "已儲存",
     "languageRequired": "請選擇語言",
-    "building": "建置中…",
-    "buildFailed": "建置失敗，程式碼未儲存",
     "standard": "標準答案",
     "save": "儲存",
     "cancel": "取消",

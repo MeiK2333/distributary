@@ -282,7 +282,7 @@ async function save() {
       :theme-overrides="tabsThemeOverrides"
       @update:value="switchTab"
     >
-      <n-tab-pane name="overview" :tab="t('problem.tab_overview')" display-directive="show">
+      <n-tab-pane name="overview" :tab="t('problem.tab_overview')">
         <div class="detail-layout">
           <!-- 左栏：题面展示（随右侧编辑实时更新） -->
           <section class="statement">
@@ -400,14 +400,8 @@ async function save() {
           </section>
         </div>
       </n-tab-pane>
-      <!-- show:lazy：访问过的 pane 保持挂载，切回不重建；animated 量到的也是已加载内容的高度 -->
-      <n-tab-pane
-        v-for="tab in subTabs"
-        :key="tab"
-        :name="tab"
-        :tab="renderTabLabel(tab)"
-        display-directive="show:lazy"
-      >
+      <!-- 不设 display-directive：默认每次激活都重建 pane，子组件重新拉取数据 -->
+      <n-tab-pane v-for="tab in subTabs" :key="tab" :name="tab" :tab="renderTabLabel(tab)">
         <TestsPane
           v-if="tab === 'tests'"
           :display-id="problem?.display_id ?? ''"

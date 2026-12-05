@@ -61,8 +61,19 @@ class Test(TimestampMixin, Base):
     source: Mapped[str] = mapped_column(String(16), default="manual")
 
 
-class Generator(TimestampMixin, Base):
+class CompileResultMixin:
+    """编译校验的落库结果：保存代码后置为未编译，编译由后台异步完成（待实现）。"""
+
+    compiled: Mapped[bool] = mapped_column(default=False)
+    # 编译 stdout / stderr
+    stdout: Mapped[str] = mapped_column(Text, default="")
+    stderr: Mapped[str] = mapped_column(Text, default="")
+
+
+class Generator(CompileResultMixin, TimestampMixin, Base):
     __tablename__ = "generators"
+    # 每题最多一个 generator
+    __table_args__ = (UniqueConstraint("problem_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     language: Mapped[str] = mapped_column(String(32))
@@ -72,8 +83,10 @@ class Generator(TimestampMixin, Base):
     )
 
 
-class Validator(TimestampMixin, Base):
+class Validator(CompileResultMixin, TimestampMixin, Base):
     __tablename__ = "validators"
+    # 每题最多一个 validator
+    __table_args__ = (UniqueConstraint("problem_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     language: Mapped[str] = mapped_column(String(32))
@@ -83,7 +96,7 @@ class Validator(TimestampMixin, Base):
     )
 
 
-class Solver(TimestampMixin, Base):
+class Solver(CompileResultMixin, TimestampMixin, Base):
     __tablename__ = "solvers"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -95,8 +108,10 @@ class Solver(TimestampMixin, Base):
     standard: Mapped[bool] = mapped_column(default=False)
 
 
-class Checker(TimestampMixin, Base):
+class Checker(CompileResultMixin, TimestampMixin, Base):
     __tablename__ = "checkers"
+    # 每题最多一个 checker
+    __table_args__ = (UniqueConstraint("problem_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     language: Mapped[str] = mapped_column(String(32))

@@ -3,14 +3,12 @@ import shutil
 from collections.abc import Callable
 from typing import Annotated, Literal
 
-from celery.exceptions import CeleryError
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from kombu.exceptions import OperationalError
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from distributary.api.security import get_current_user
-from distributary.core.config import settings
 from distributary.core.db import get_db
 from distributary.core.languages import LANGUAGES
 from distributary.core.models import (
@@ -32,7 +30,6 @@ from distributary.core.schemas import (
     SolverPage,
     SolverUpdate,
 )
-from distributary.worker.tasks import check_build
 
 CodeAssetModel = Generator | Validator | Checker | Solver
 
@@ -66,38 +63,6 @@ def _ensure_language(language: str) -> None:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, detail=f"unsupported language: {language}"
         )
-
-
-def _ensure_buildable(language: str, code: str) -> None:
-    """入库前在沙盒里构建一次：构建失败 400（带编译器日志），队列 / 环境问题 503。
-
-    构建走 Celery（`distributary.build.check`），API 只投递并同步等结果，不直接碰沙盒。
-    """
-    try:
-        outcome = check_build.delay(language, code).get(
-            timeout=settings.build_check_timeout_seconds
-        )
-    except OperationalError as exc:
-        raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE, detail="task queue unavailable"
-        ) from exc
-    except CeleryError as exc:
-        # 等待超时 / 任务被撤销 / worker 丢失
-        raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"build check unavailable: {exc}",
-        ) from exc
-    if outcome["status"] == "ok":
-        return
-    if outcome["status"] == "failed":
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            detail={"message": "build failed", "build_log": outcome["log"]},
-        )
-    raise HTTPException(
-        status.HTTP_503_SERVICE_UNAVAILABLE,
-        detail=f"build environment unavailable: {outcome['error']}",
-    )
 
 
 def _unset_other_standard(db: Session, problem_id: int, exclude_id: int | None) -> None:
@@ -144,6 +109,7 @@ def _make_router(
     create_schema: type = CodeAssetCreate,
     update_schema: type = CodeAssetUpdate,
     on_delete: Callable[[CodeAssetModel], None] | None = None,
+    single_per_problem: bool = False,
 ) -> APIRouter:
     prefix = f"/problems/{{display_id}}/{kind}"
     router = APIRouter(prefix=prefix, tags=[kind])
@@ -183,12 +149,26 @@ def _make_router(
         problem = _get_problem_or_404(db, user, display_id)
         data = payload.model_dump()
         _ensure_language(data["language"])
+        if single_per_problem:
+            existing = db.scalar(select(model).where(model.problem_id == problem.id))
+            if existing is not None:
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT,
+                    detail=f"{kind} already exists for this problem",
+                )
         if kind == "solver" and data["standard"]:
             _unset_other_standard(db, problem.id, None)
-        _ensure_buildable(data["language"], data["code"])
         item = model(**data, problem_id=problem.id)
         db.add(item)
-        db.commit()
+        try:
+            db.commit()
+        except IntegrityError as exc:
+            # 并发兜底：唯一约束在库层兜住，转成与预检查一致的 409
+            db.rollback()
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                detail=f"{kind} already exists for this problem",
+            ) from exc
         return out_schema.model_validate(item)
 
     @router.get("/{item_id}", response_model=out_schema)
@@ -218,11 +198,6 @@ def _make_router(
             _ensure_language(data["language"])
         if kind == "solver" and data.get("standard", item.standard):
             _unset_other_standard(db, item.problem_id, item.id)
-        language = data.get("language", item.language)
-        code = data.get("code", item.code)
-        # 只在代码或语言真的变了时才构建：行内改 standard、原样保存都不构建
-        if (language, code) != (item.language, item.code):
-            _ensure_buildable(language, code)
         for field, value in data.items():
             setattr(item, field, value)
         db.commit()
@@ -247,12 +222,22 @@ def _make_router(
 
 router = APIRouter()
 router.include_router(
-    _make_router("generator", Generator, on_delete=_delete_generator_files)
+    _make_router(
+        "generator",
+        Generator,
+        on_delete=_delete_generator_files,
+        single_per_problem=True,
+    )
 )
 router.include_router(
-    _make_router("validator", Validator, on_delete=_delete_validator_files)
+    _make_router(
+        "validator",
+        Validator,
+        on_delete=_delete_validator_files,
+        single_per_problem=True,
+    )
 )
-router.include_router(_make_router("checker", Checker))
+router.include_router(_make_router("checker", Checker, single_per_problem=True))
 router.include_router(
     _make_router(
         "solver",

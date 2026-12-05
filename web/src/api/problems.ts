@@ -151,6 +151,10 @@ export interface CodeAssetItem {
   language: string
   code: string
   problem_id: number
+  // 编译校验结果（异步校验接入前恒为 false / 空）
+  compiled: boolean
+  stdout: string
+  stderr: string
   // 仅 solver
   standard?: boolean
   created_at: string

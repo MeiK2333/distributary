@@ -3,7 +3,6 @@ import { computed, defineAsyncComponent, h, onBeforeUnmount, reactive, ref, watc
 import { useI18n } from 'vue-i18n'
 import { Eta } from 'eta'
 import {
-  NAlert,
   NButton,
   NDataTable,
   NForm,
@@ -127,8 +126,6 @@ const viewLines = computed(() => {
 const showForm = ref(false)
 const editing = ref<CodeAssetItem | null>(null)
 const saving = ref(false)
-// 入库前构建失败的编译器日志；展示在表单弹窗里，改完代码再存
-const buildLog = ref('')
 const form = reactive({
   language: 'python',
   code: '',
@@ -156,7 +153,6 @@ function openCreate() {
   form.language = 'python'
   form.code = ''
   form.standard = false
-  buildLog.value = ''
   showForm.value = true
 }
 
@@ -165,17 +161,7 @@ function openEdit(row: CodeAssetItem) {
   form.language = row.language
   form.code = row.code
   form.standard = row.standard ?? false
-  buildLog.value = ''
   showForm.value = true
-}
-
-// 构建失败时后端的 detail 是 { message, build_log }
-function buildLogOf(err: ApiError): string {
-  if (err.status !== 400) return ''
-  const detail = (err.data as { detail?: unknown } | null)?.detail
-  if (typeof detail !== 'object' || detail === null) return ''
-  const log = (detail as { build_log?: unknown }).build_log
-  return typeof log === 'string' ? log : ''
 }
 
 async function submitForm() {
@@ -184,7 +170,6 @@ async function submitForm() {
     return
   }
   saving.value = true
-  buildLog.value = ''
   const payload = isSolver.value
     ? { language: form.language, code: form.code, standard: form.standard }
     : { language: form.language, code: form.code }
@@ -199,14 +184,7 @@ async function submitForm() {
     showForm.value = false
     await load()
   } catch (err) {
-    const log = err instanceof ApiError ? buildLogOf(err) : ''
-    if (log) {
-      // 构建没过：代码没入库，弹窗保持打开
-      buildLog.value = log
-      message.error(t('codeAssets.buildFailed'))
-    } else {
-      message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
-    }
+    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
   } finally {
     saving.value = false
   }
@@ -1003,19 +981,10 @@ const pagination = computed<PaginationProps>(() => ({
         <n-switch v-model:value="form.standard" />
       </n-form-item>
     </n-form>
-    <n-alert
-      v-if="buildLog"
-      type="error"
-      :bordered="false"
-      :title="t('codeAssets.buildFailed')"
-      style="margin-bottom: 12px"
-    >
-      <pre class="build-log">{{ buildLog }}</pre>
-    </n-alert>
     <div class="form-actions">
       <n-button @click="showForm = false">{{ t('codeAssets.cancel') }}</n-button>
       <n-button type="primary" :loading="saving" @click="submitForm">
-        {{ saving ? t('codeAssets.building') : t('codeAssets.save') }}
+        {{ t('codeAssets.save') }}
       </n-button>
     </div>
   </n-modal>
