@@ -117,6 +117,13 @@ def _get_test_or_404(db: Session, user: User, display_id: str, test_id: int) -> 
     return test
 
 
+def _test_names(db: Session, problem_id: int, *, exclude_id: int | None) -> set[str]:
+    condition = Test.problem_id == problem_id
+    if exclude_id is not None:
+        condition &= Test.id != exclude_id
+    return set(db.scalars(select(Test.name).where(condition)))
+
+
 def _read_test_file(path: str) -> str:
     try:
         return Path(path).read_text(encoding="utf-8", errors="replace")
@@ -164,6 +171,13 @@ def update_test(
 ) -> Test:
     test = _get_test_or_404(db, user, display_id, test_id)
     fields = payload.model_dump(exclude_unset=True)
+    new_name = fields.get("name")
+    if (
+        new_name is not None
+        and new_name != test.name
+        and new_name in _test_names(db, test.problem_id, exclude_id=test.id)
+    ):
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="test name already exists")
     # input / output 存文件而非数据库列，先落盘并同步大小
     data = fields.pop("input", None)
     if data is not None:
@@ -191,6 +205,8 @@ def create_test(
     db: Annotated[Session, Depends(get_db)],
 ) -> Test:
     problem = _get_problem_or_404(db, user, display_id)
+    if payload.name and payload.name in _test_names(db, problem.id, exclude_id=None):
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="test name already exists")
     base = Path(settings.testdata_dir).expanduser() / str(problem.id)
     base.mkdir(parents=True, exist_ok=True)
     stem = uuid4().hex

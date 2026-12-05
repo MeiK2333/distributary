@@ -29,6 +29,7 @@ class Problem(TimestampMixin, Base):
 
 class Test(TimestampMixin, Base):
     __tablename__ = "tests"
+    __table_args__ = (UniqueConstraint("problem_id", "name"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(128))
