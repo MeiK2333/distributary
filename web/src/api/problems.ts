@@ -183,6 +183,14 @@ export function listCodeAssets(
   return request<CodeAssetPage>(`${assetUrl(displayId, kind)}?page=${page}&page_size=${pageSize}`)
 }
 
+// 每题最多一项的资源（generator / validator / checker）：列表接口直接返回该项，404 表示没有
+export function getSingleCodeAsset(
+  displayId: string,
+  kind: CodeAssetKind,
+): Promise<CodeAssetItem> {
+  return request<CodeAssetItem>(assetUrl(displayId, kind))
+}
+
 export function getCodeAsset(
   displayId: string,
   kind: CodeAssetKind,

@@ -115,30 +115,50 @@ def _make_router(
     prefix = f"/problems/{{display_id}}/{kind}"
     router = APIRouter(prefix=prefix, tags=[kind])
 
-    @router.get("", response_model=page_schema)
-    def list_items(
-        display_id: str,
-        user: Annotated[User, Depends(get_current_user)],
-        db: Annotated[Session, Depends(get_db)],
-        page: Annotated[int, Query(ge=1)] = 1,
-        page_size: Annotated[int, Query(ge=1, le=100)] = 20,
-    ) -> CodeAssetPage:
-        problem = _get_problem_or_404(db, user, display_id)
-        condition = model.problem_id == problem.id
-        total = db.scalar(select(func.count()).select_from(model).where(condition)) or 0
-        items = db.scalars(
-            select(model)
-            .where(condition)
-            .order_by(model.id)
-            .offset((page - 1) * page_size)
-            .limit(page_size)
-        ).all()
-        return page_schema(
-            items=[out_schema.model_validate(item) for item in items],
-            total=total,
-            page=page,
-            page_size=page_size,
-        )
+    if single_per_problem:
+        # 每题最多一项：列表接口直接返回该项本身，没有分页参数
+        @router.get("", response_model=out_schema)
+        def get_single_item(
+            display_id: str,
+            user: Annotated[User, Depends(get_current_user)],
+            db: Annotated[Session, Depends(get_db)],
+        ) -> CodeAssetModel:
+            problem = _get_problem_or_404(db, user, display_id)
+            item = db.scalar(select(model).where(model.problem_id == problem.id))
+            if item is None:
+                raise HTTPException(
+                    status.HTTP_404_NOT_FOUND, detail=f"{kind} not found"
+                )
+            return out_schema.model_validate(item)
+
+    else:
+
+        @router.get("", response_model=page_schema)
+        def list_items(
+            display_id: str,
+            user: Annotated[User, Depends(get_current_user)],
+            db: Annotated[Session, Depends(get_db)],
+            page: Annotated[int, Query(ge=1)] = 1,
+            page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+        ) -> CodeAssetPage:
+            problem = _get_problem_or_404(db, user, display_id)
+            condition = model.problem_id == problem.id
+            total = (
+                db.scalar(select(func.count()).select_from(model).where(condition)) or 0
+            )
+            items = db.scalars(
+                select(model)
+                .where(condition)
+                .order_by(model.id)
+                .offset((page - 1) * page_size)
+                .limit(page_size)
+            ).all()
+            return page_schema(
+                items=[out_schema.model_validate(item) for item in items],
+                total=total,
+                page=page,
+                page_size=page_size,
+            )
 
     @router.post("", response_model=out_schema, status_code=status.HTTP_201_CREATED)
     def create_item(

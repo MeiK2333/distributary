@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, h, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NAlert, NButton, NPopconfirm, NSelect, NTag, useMessage } from 'naive-ui'
 import {
   createCodeAsset,
   deleteCodeAsset,
   getCodeAsset,
-  listCodeAssets,
+  getSingleCodeAsset,
   updateCodeAsset,
   type CodeAssetKind,
 } from '@/api/problems'
@@ -133,8 +133,11 @@ async function load() {
   buildLog.value = ''
   editing.value = false
   try {
-    const data = await listCodeAssets(props.displayId, props.kind, 1, 1)
-    const item = data.items[0]
+    const item = await getSingleCodeAsset(props.displayId, props.kind).catch((err) => {
+      // 404 表示还没有这项资源，与列表为空同等对待
+      if (err instanceof ApiError && err.status === 404) return null
+      throw err
+    })
     if (item) {
       assetId.value = item.id
       language.value = item.language
@@ -218,6 +221,39 @@ async function remove() {
 }
 
 defineExpose({ load })
+
+// 图标按钮的 svg 内容（与 CodeAssetPane 一致的风格）
+const iconProps = {
+  viewBox: '0 0 24 24',
+  width: 14,
+  height: 14,
+  fill: 'none',
+  stroke: 'currentColor',
+  'stroke-width': 1.8,
+  'stroke-linecap': 'round' as const,
+  'stroke-linejoin': 'round' as const,
+  'aria-hidden': 'true',
+}
+
+const editIcon = () =>
+  h('svg', iconProps, [
+    h('path', { d: 'M4 20h4L19 9l-4-4L4 16v4z' }),
+    h('path', { d: 'M13.5 6.5l4 4' }),
+  ])
+
+const trashIcon = () =>
+  h('svg', iconProps, [
+    h('path', { d: 'M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6' }),
+  ])
+
+const saveIcon = () =>
+  h('svg', iconProps, [
+    h('path', { d: 'M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z' }),
+    h('path', { d: 'M17 21v-8H7v8M7 3v5h8' }),
+  ])
+
+const cancelIcon = () =>
+  h('svg', iconProps, [h('path', { d: 'M18 6L6 18M6 6l12 12' })])
 </script>
 
 <template>
@@ -236,28 +272,59 @@ defineExpose({ load })
     </div>
     <div class="toolbar-actions">
       <CopyButton :text="code" />
-      <n-button v-if="editing" size="small" :disabled="assetId === null" @click="cancelEditing">
-        {{ t('codeAssets.cancel') }}
+      <n-button
+        v-if="editing"
+        size="tiny"
+        quaternary
+        circle
+        :disabled="assetId === null"
+        :title="t('codeAssets.cancel')"
+        :aria-label="t('codeAssets.cancel')"
+        @click="cancelEditing"
+      >
+        <template #icon><component :is="cancelIcon" /></template>
       </n-button>
-      <n-button v-else size="small" type="primary" @click="startEditing">
-        {{ t('codeAssets.edit') }}
+      <n-button
+        v-else
+        size="tiny"
+        quaternary
+        circle
+        type="primary"
+        :title="t('codeAssets.edit')"
+        :aria-label="t('codeAssets.edit')"
+        @click="startEditing"
+      >
+        <template #icon><component :is="editIcon" /></template>
       </n-button>
       <n-popconfirm @positive-click="remove">
         <template #trigger>
-          <n-button size="small" :loading="deleting" :disabled="assetId === null">
-            {{ t('codeAssets.delete') }}
+          <n-button
+            size="tiny"
+            quaternary
+            circle
+            type="error"
+            :loading="deleting"
+            :disabled="assetId === null"
+            :title="t('codeAssets.delete')"
+            :aria-label="t('codeAssets.delete')"
+          >
+            <template #icon><component :is="trashIcon" /></template>
           </n-button>
         </template>
         {{ t('codeAssets.deleteConfirm') }}
       </n-popconfirm>
       <n-button
-        size="small"
+        size="tiny"
+        quaternary
+        circle
         type="primary"
         :loading="saving"
         :disabled="!editing || !dirty"
+        :title="t('codeAssets.save')"
+        :aria-label="t('codeAssets.save')"
         @click="save"
       >
-        {{ t('codeAssets.save') }}
+        <template #icon><component :is="saveIcon" /></template>
       </n-button>
     </div>
   </div>
