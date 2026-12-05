@@ -222,113 +222,6 @@ export function deleteCodeAsset(
   return request<void>(assetUrl(displayId, kind, itemId), { method: 'DELETE' })
 }
 
-// ---- Generator 执行：结果只落在本地目录，接口只做同步触发与目录读取 ----
-
-export interface GeneratorRunCreate {
-  cases: { args: string }[]
-}
-
-export interface GeneratorFile {
-  index: number
-  size: number
-}
-
-export interface GeneratorRunBrief {
-  run_id: string
-  mtime: string
-  completed: boolean
-  files: GeneratorFile[]
-  total_bytes: number
-}
-
-export interface GeneratorBuild {
-  status: string | null
-  log: string
-  time_ms: number
-  memory_bytes: number
-}
-
-export interface GeneratorCaseResult {
-  index: number
-  args: string
-  verdict: string | null
-  in_size: number
-  time_ms: number
-  cpu_time_ms: number
-  memory_bytes: number
-  exit_code: number | null
-  signal: number | null
-  message: string
-  stderr: string
-}
-
-export type GeneratorRunStatus = 'ok' | 'failed' | 'error' | 'incomplete'
-
-export interface GeneratorRun {
-  run_id: string
-  status: GeneratorRunStatus
-  error: string
-  build: GeneratorBuild
-  cases: GeneratorCaseResult[]
-  files: GeneratorFile[]
-  total_bytes: number
-  finished_at: string | null
-}
-
-export interface GeneratorCaseInput {
-  input: string
-  truncated: boolean
-  size: number
-}
-
-function runsUrl(displayId: string, generatorId: number, runId?: string): string {
-  const base = `/api/problems/${encodeURIComponent(displayId)}/generator/${generatorId}/runs`
-  return runId === undefined ? base : `${base}/${runId}`
-}
-
-/** 同步执行一次生成：返回这次的结果；仍在执行时后端返回 504（detail 带 run_id）。 */
-export function startGeneratorRun(
-  displayId: string,
-  generatorId: number,
-  payload: GeneratorRunCreate,
-): Promise<GeneratorRun> {
-  return request<GeneratorRun>(runsUrl(displayId, generatorId), { method: 'POST', body: payload })
-}
-
-export function listGeneratorRuns(
-  displayId: string,
-  generatorId: number,
-): Promise<GeneratorRunBrief[]> {
-  return request<GeneratorRunBrief[]>(runsUrl(displayId, generatorId))
-}
-
-export function getGeneratorRun(
-  displayId: string,
-  generatorId: number,
-  runId: string,
-): Promise<GeneratorRun> {
-  return request<GeneratorRun>(runsUrl(displayId, generatorId, runId))
-}
-
-export function getGeneratorCaseInput(
-  displayId: string,
-  generatorId: number,
-  runId: string,
-  index: number,
-): Promise<GeneratorCaseInput> {
-  return request<GeneratorCaseInput>(
-    `${runsUrl(displayId, generatorId, runId)}/cases/${index}/input`,
-  )
-}
-
-export function deleteGeneratorRun(
-  displayId: string,
-  generatorId: number,
-  runId: string,
-): Promise<void> {
-  return request<void>(runsUrl(displayId, generatorId, runId), { method: 'DELETE' })
-}
-
 // ---- Validator 执行：结果只落在本地目录，不留历史，接口只做同步触发与目录读取 ----
 
 export interface ValidatorRunCreate {
@@ -348,13 +241,20 @@ export interface ValidatorCaseResult {
   stderr: string
 }
 
+export interface ValidatorBuild {
+  status: string | null
+  log: string
+  time_ms: number
+  memory_bytes: number
+}
+
 export type ValidatorRunStatus = 'ok' | 'failed' | 'error' | 'incomplete'
 
 export interface ValidatorRun {
   run_id: string
   status: ValidatorRunStatus
   error: string
-  build: GeneratorBuild
+  build: ValidatorBuild
   cases: ValidatorCaseResult[]
   finished_at: string | null
 }

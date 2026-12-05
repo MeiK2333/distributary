@@ -19,7 +19,7 @@ from distributary.core.models import (
     User,
     Validator,
 )
-from distributary.core.paths import generator_dir, validator_dir
+from distributary.core.paths import validator_dir
 from distributary.core.schemas import (
     CodeAssetCreate,
     CodeAssetOut,
@@ -36,16 +36,6 @@ CodeAssetModel = Generator | Validator | Checker | Solver
 Kind = Literal["generator", "validator", "checker", "solver"]
 
 logger = logging.getLogger(__name__)
-
-
-def _delete_generator_files(generator: Generator) -> None:
-    """删除 generator 后清掉它的生成结果目录；库行已提交，失败只记日志。"""
-    directory = generator_dir(generator.problem_id, generator.id)
-    try:
-        if directory.is_dir():
-            shutil.rmtree(directory)
-    except OSError as exc:
-        logger.warning("清理 generator %s 的生成结果失败：%s", generator.id, exc)
 
 
 def _delete_validator_files(validator: Validator) -> None:
@@ -70,7 +60,8 @@ def _unset_other_standard(db: Session, problem_id: int, exclude_id: int | None) 
     others = db.scalars(
         select(Solver).where(
             Solver.problem_id == problem_id,
-            Solver.standard == True,  # noqa: E712
+            # SQLAlchemy 的 where() 需要显式 == True，裸布尔列会被当真值
+            Solver.standard == True,
             Solver.id != exclude_id,
         )
     ).all()
@@ -225,7 +216,6 @@ router.include_router(
     _make_router(
         "generator",
         Generator,
-        on_delete=_delete_generator_files,
         single_per_problem=True,
     )
 )

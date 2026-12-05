@@ -1,18 +1,15 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, h, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Eta } from 'eta'
 import {
+  NAlert,
   NButton,
   NDataTable,
   NForm,
   NFormItem,
-  NInput,
-  NInputNumber,
   NModal,
   NPopconfirm,
   NSelect,
-  NSpin,
   NSwitch,
   NTag,
   useMessage,
@@ -22,21 +19,13 @@ import {
 import {
   createCodeAsset,
   deleteCodeAsset,
-  deleteGeneratorRun,
-  getGeneratorCaseInput,
-  getGeneratorRun,
   getValidatorRun,
   listCodeAssets,
-  listGeneratorRuns,
   listTests,
-  startGeneratorRun,
   startValidatorRun,
   updateCodeAsset,
   type CodeAssetItem,
   type CodeAssetKind,
-  type GeneratorCaseInput,
-  type GeneratorRun,
-  type GeneratorRunBrief,
   type TestItem,
   type ValidatorRun,
 } from '@/api/problems'
@@ -133,7 +122,6 @@ const form = reactive({
 })
 
 const isSolver = computed(() => props.kind === 'solver')
-const isGenerator = computed(() => props.kind === 'generator')
 const isValidator = computed(() => props.kind === 'validator')
 
 const languageOptions = [
@@ -220,7 +208,6 @@ async function remove(row: CodeAssetItem) {
   deleting.value = true
   try {
     await deleteCodeAsset(props.displayId, props.kind, row.id)
-    delete runsByGenerator.value[row.id]
     message.success(t('codeAssets.deleted'))
     await load()
   } catch (err) {
@@ -283,9 +270,6 @@ function iconButton(
 
 function actionsCell(row: CodeAssetItem) {
   return h('div', { class: 'row-actions' }, [
-    ...(isGenerator.value
-      ? [iconButton(playIcon, () => openRun(row), undefined, t('codeAssets.run'))]
-      : []),
     ...(isValidator.value
       ? [iconButton(playIcon, () => openValidate(row), undefined, t('codeAssets.validate'))]
       : []),
@@ -302,173 +286,6 @@ function actionsCell(row: CodeAssetItem) {
   ])
 }
 
-// ---- 执行（仅 generator）：同步提交，结果在弹窗里展示；历史结果从本地目录读 ----
-
-const showRun = ref(false)
-const runTarget = ref<CodeAssetItem | null>(null)
-// 命令行模板：变量直接可用（no = 组号），渲染结果可在表格里逐行改
-const defaultArgs = '--case=<%= no %>'
-const defaultCount = 3
-const runForm = reactive({ args: defaultArgs })
-// NInputNumber 清空时给 null
-const count = ref<number | null>(defaultCount)
-// 命令行不做 HTML 转义
-const eta = new Eta({ autoEscape: false, useWith: true })
-
-interface RunGroup {
-  index: number
-  args: string
-}
-
-// 每组的命令行由上面的模板渲染（可用变量 no = 组号），渲染结果可在表格里逐行改
-const runGroups = ref<RunGroup[]>([])
-const templateError = ref('')
-
-function resetGroups() {
-  let error = ''
-  runGroups.value = Array.from({ length: count.value ?? 0 }, (_, i) => {
-    let args = ''
-    try {
-      args = eta.renderString(runForm.args, { no: i + 1 }).trim()
-    } catch (err) {
-      // 模板语法错误或引用了未定义的变量：命令行留空，错误显示在表单下方
-      error = err instanceof Error ? err.message : String(err)
-    }
-    return { index: i + 1, args }
-  })
-  templateError.value = error
-}
-
-watch(() => [runForm.args, count.value], resetGroups)
-
-const runColumns = computed<DataTableColumns<RunGroup>>(() => [
-  { title: t('codeAssets.groupIndex'), key: 'index', width: 70 },
-  {
-    title: t('codeAssets.commandLine'),
-    key: 'args',
-    render: (row) =>
-      h(NInput, {
-        value: row.args,
-        size: 'small',
-        onUpdateValue: (value: string) => {
-          row.args = value
-        },
-      }),
-  },
-])
-
-const generating = ref(false)
-const runError = ref('')
-
-// 生成结果（仅 generator）：嵌在表格每一行的展开区里，展开时按需加载
-interface GeneratorRunRow extends GeneratorRunBrief {
-  generatorId: number
-}
-
-const expandedRowKeys = ref<number[]>([])
-const runsByGenerator = ref<Record<number, GeneratorRunRow[]>>({})
-const runsLoading = ref<Record<number, boolean>>({})
-
-// 结果弹窗与输入预览；generator id 单独记一份，run 弹窗关掉后预览仍可用
-const showResult = ref(false)
-const resultRun = ref<GeneratorRun | null>(null)
-const resultGeneratorId = ref<number | null>(null)
-const showInput = ref(false)
-const inputLoading = ref(false)
-const inputBox = ref<GeneratorCaseInput | null>(null)
-
-let pollTimer: number | undefined
-
-function stopPolling() {
-  if (pollTimer !== undefined) {
-    window.clearTimeout(pollTimer)
-    pollTimer = undefined
-  }
-}
-
-onBeforeUnmount(stopPolling)
-watch(showRun, (show) => {
-  if (!show) stopPolling()
-})
-
-async function loadRuns(generatorId: number) {
-  runsLoading.value[generatorId] = true
-  try {
-    const items = await listGeneratorRuns(props.displayId, generatorId)
-    runsByGenerator.value[generatorId] = items.map((item) => ({ ...item, generatorId }))
-  } catch (err) {
-    message.error(errorMessage(err))
-  } finally {
-    runsLoading.value[generatorId] = false
-  }
-}
-
-function onExpandedRowKeysChange(keys: Array<string | number>) {
-  const previous = new Set(expandedRowKeys.value)
-  expandedRowKeys.value = keys.map(Number)
-  for (const id of expandedRowKeys.value) {
-    if (!previous.has(id) && !(id in runsByGenerator.value)) void loadRuns(id)
-  }
-}
-
-// 展开区里的生成结果表格
-function renderRunsExpand(row: CodeAssetItem) {
-  return h(NDataTable, {
-    size: 'small',
-    columns: runsColumns.value,
-    data: runsByGenerator.value[row.id] ?? [],
-    loading: !!runsLoading.value[row.id],
-    rowKey: (run: GeneratorRunRow) => run.run_id,
-    maxHeight: 240,
-  })
-}
-
-function openRun(row: CodeAssetItem) {
-  runTarget.value = row
-  runForm.args = defaultArgs
-  count.value = defaultCount
-  resetGroups()
-  runError.value = ''
-  showRun.value = true
-}
-
-function openResult(generatorId: number, run: GeneratorRun) {
-  resultGeneratorId.value = generatorId
-  resultRun.value = run
-  showResult.value = true
-}
-
-function clearResult() {
-  resultRun.value = null
-  resultGeneratorId.value = null
-}
-
-async function generate() {
-  const target = runTarget.value
-  if (!target || generating.value) return
-  generating.value = true
-  runError.value = ''
-  stopPolling()
-  try {
-    const run = await startGeneratorRun(props.displayId, target.id, {
-      cases: runGroups.value.map((group) => ({ args: group.args })),
-    })
-    openResult(target.id, run)
-    await loadRuns(target.id)
-  } catch (err) {
-    const runId = err instanceof ApiError ? timedOutRunId(err) : null
-    if (err instanceof ApiError && err.status === 504 && runId) {
-      // 后端等超时，任务仍在跑：改为轮询本地目录
-      runError.value = t('codeAssets.runTimeout')
-      pollRun(target.id, runId)
-    } else {
-      runError.value = errorMessage(err)
-    }
-  } finally {
-    generating.value = false
-  }
-}
-
 // 504 的 detail 是 { message, run_id }
 function timedOutRunId(err: ApiError): string | null {
   const detail = (err.data as { detail?: unknown } | null)?.detail
@@ -476,195 +293,6 @@ function timedOutRunId(err: ApiError): string | null {
   const runId = (detail as { run_id?: unknown }).run_id
   return typeof runId === 'string' ? runId : null
 }
-
-function pollRun(generatorId: number, runId: string) {
-  stopPolling()
-  const deadline = Date.now() + 5 * 60 * 1000
-  const tick = async () => {
-    try {
-      const run = await getGeneratorRun(props.displayId, generatorId, runId)
-      if (run.status !== 'incomplete') {
-        runError.value = ''
-        openResult(generatorId, run)
-        await loadRuns(generatorId)
-        return
-      }
-      await loadRuns(generatorId)
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) {
-        runError.value = errorMessage(err)
-        return
-      }
-      // 其它失败（网络抖动等）等下一次轮询
-    }
-    if (Date.now() < deadline) {
-      pollTimer = window.setTimeout(tick, 2000)
-    } else {
-      runError.value = t('codeAssets.pollTimeout')
-    }
-  }
-  pollTimer = window.setTimeout(tick, 2000)
-}
-
-async function viewRun(row: GeneratorRunRow) {
-  try {
-    openResult(row.generatorId, await getGeneratorRun(props.displayId, row.generatorId, row.run_id))
-  } catch (err) {
-    message.error(errorMessage(err))
-  }
-}
-
-async function removeRun(row: GeneratorRunRow) {
-  try {
-    await deleteGeneratorRun(props.displayId, row.generatorId, row.run_id)
-    if (resultRun.value?.run_id === row.run_id) {
-      clearResult()
-      showResult.value = false
-    }
-    message.success(t('codeAssets.deleted'))
-    await loadRuns(row.generatorId)
-  } catch (err) {
-    message.error(errorMessage(err))
-  }
-}
-
-async function openInput(index: number) {
-  const generatorId = resultGeneratorId.value
-  const run = resultRun.value
-  if (generatorId === null || !run) return
-  inputBox.value = null
-  inputLoading.value = true
-  showInput.value = true
-  try {
-    inputBox.value = await getGeneratorCaseInput(props.displayId, generatorId, run.run_id, index)
-  } catch (err) {
-    showInput.value = false
-    message.error(errorMessage(err))
-  } finally {
-    inputLoading.value = false
-  }
-}
-
-// 已落盘的组（目录里有的）才可预览；未完成的 run 只有文件、没有判定
-interface ResultRow {
-  index: number
-  args: string
-  verdict: string | null
-  timeMs: number
-  size: number
-  stderr: string
-  available: boolean
-}
-
-const resultRows = computed<ResultRow[]>(() => {
-  const run = resultRun.value
-  if (!run) return []
-  const sizes = new Map(run.files.map((file) => [file.index, file.size]))
-  if (run.cases.length === 0) {
-    return run.files.map((file) => ({
-      index: file.index,
-      args: '',
-      verdict: null,
-      timeMs: 0,
-      size: file.size,
-      stderr: '',
-      available: true,
-    }))
-  }
-  return run.cases.map((item) => ({
-    index: item.index,
-    args: item.args,
-    verdict: item.verdict,
-    timeMs: item.time_ms,
-    size: sizes.get(item.index) ?? item.in_size,
-    stderr: item.stderr || item.message,
-    available: sizes.has(item.index),
-  }))
-})
-
-const resultColumns = computed<DataTableColumns<ResultRow>>(() => [
-  { title: t('codeAssets.groupIndex'), key: 'index', width: 70 },
-  { title: t('codeAssets.commandLine'), key: 'args', ellipsis: { tooltip: true } },
-  {
-    title: t('codeAssets.verdict'),
-    key: 'verdict',
-    width: 110,
-    render: (row) =>
-      row.verdict
-        ? h(
-            NTag,
-            {
-              size: 'small',
-              bordered: false,
-              type: row.verdict === 'ACCEPTED' ? 'success' : 'error',
-            },
-            () => row.verdict,
-          )
-        : '—',
-  },
-  {
-    title: t('codeAssets.timeMs'),
-    key: 'timeMs',
-    width: 90,
-    render: (row) => (row.verdict ? `${row.timeMs} ms` : '—'),
-  },
-  { title: t('codeAssets.size'), key: 'size', width: 100, render: (row) => formatSize(row.size) },
-  { title: t('codeAssets.stderr'), key: 'stderr', ellipsis: { tooltip: true } },
-  {
-    title: t('codeAssets.actions'),
-    key: 'actions',
-    width: 70,
-    render: (row) =>
-      row.available
-        ? iconButton(eyeIcon, () => openInput(row.index), undefined, t('codeAssets.preview'))
-        : null,
-  },
-])
-
-const runsColumns = computed<DataTableColumns<GeneratorRunRow>>(() => [
-  {
-    title: t('codeAssets.runTime'),
-    key: 'mtime',
-    width: 170,
-    render: (row) => formatTime(row.mtime),
-  },
-  {
-    title: t('codeAssets.runStatus'),
-    key: 'completed',
-    width: 90,
-    render: (row) =>
-      h(
-        NTag,
-        { size: 'small', bordered: false, type: row.completed ? 'success' : 'default' },
-        () => (row.completed ? t('codeAssets.completed') : t('codeAssets.incomplete')),
-      ),
-  },
-  { title: t('codeAssets.caseCount'), key: 'files', width: 80, render: (row) => row.files.length },
-  {
-    title: t('codeAssets.totalSize'),
-    key: 'total_bytes',
-    width: 100,
-    render: (row) => formatSize(row.total_bytes),
-  },
-  {
-    title: t('codeAssets.actions'),
-    key: 'actions',
-    width: 130,
-    render: (row) =>
-      h('div', { class: 'row-actions' }, [
-        iconButton(eyeIcon, () => viewRun(row), undefined, t('codeAssets.view')),
-        h(
-          NPopconfirm,
-          { onPositiveClick: () => removeRun(row) },
-          {
-            trigger: () =>
-              iconButton(trashIcon, () => undefined, 'error', t('codeAssets.deleteRun')),
-            default: () => t('codeAssets.deleteRunConfirm'),
-          },
-        ),
-      ]),
-  },
-])
 
 // ---- 执行（仅 validator）：弹窗列出该题全部 tests，点「执行」逐个校验 ----
 // 结果只落在 run 目录里供 504 后轮询，不留历史：关掉弹窗就丢弃
@@ -873,10 +501,6 @@ const columns = computed<DataTableColumns<CodeAssetItem>>(() => {
       render: (row) => languageLabel(row.language),
     },
   ]
-  if (isGenerator.value) {
-    // 展开区：这条 generator 的生成结果
-    common.unshift({ type: 'expand', width: 40, renderExpand: renderRunsExpand })
-  }
   if (isSolver.value) {
     common.push({
       title: t('codeAssets.standard'),
@@ -906,7 +530,7 @@ const columns = computed<DataTableColumns<CodeAssetItem>>(() => {
     {
       title: t('codeAssets.actions'),
       key: 'actions',
-      width: isGenerator.value || isValidator.value ? 160 : 130,
+      width: isValidator.value ? 160 : 130,
       render: actionsCell,
     },
   )
@@ -946,8 +570,6 @@ const pagination = computed<PaginationProps>(() => ({
     :loading="loading"
     :pagination="pagination"
     :row-key="(row: CodeAssetItem) => row.id"
-    :expanded-row-keys="expandedRowKeys"
-    @update:expanded-row-keys="onExpandedRowKeysChange"
     remote
   />
   <n-modal v-model:show="showView" preset="card" style="width: 720px" @after-leave="viewBox = null">
@@ -987,86 +609,6 @@ const pagination = computed<PaginationProps>(() => ({
         {{ t('codeAssets.save') }}
       </n-button>
     </div>
-  </n-modal>
-  <n-modal
-    v-model:show="showRun"
-    preset="card"
-    style="width: 720px"
-    :title="
-      runTarget
-        ? t('codeAssets.runTitle', {
-            id: runTarget.id,
-            language: languageLabel(runTarget.language),
-          })
-        : ''
-    "
-    @after-leave="runTarget = null"
-  >
-    <n-form label-placement="top">
-      <div class="run-row">
-        <n-form-item :label="t('codeAssets.cmdArgs')">
-          <n-input v-model:value="runForm.args" />
-        </n-form-item>
-        <n-form-item :label="t('codeAssets.groupCount')">
-          <n-input-number v-model:value="count" :min="1" :max="100" style="width: 90px" />
-        </n-form-item>
-      </div>
-    </n-form>
-    <n-alert v-if="templateError" type="error" :bordered="false" style="margin-bottom: 12px">
-      {{ templateError }}
-    </n-alert>
-    <n-data-table :columns="runColumns" :data="runGroups" size="small" :max-height="240" />
-    <div class="form-actions" style="margin-top: 12px">
-      <n-button type="primary" :loading="generating" @click="generate">
-        {{ generating ? t('codeAssets.generating') : t('codeAssets.generate') }}
-      </n-button>
-    </div>
-    <n-alert v-if="runError" type="warning" :bordered="false" style="margin-top: 12px">
-      {{ runError }}
-    </n-alert>
-  </n-modal>
-  <n-modal
-    v-model:show="showResult"
-    preset="card"
-    style="width: min(960px, 92vw)"
-    :title="resultRun ? t('codeAssets.resultTitle', { id: resultRun.run_id.slice(0, 8) }) : ''"
-    @after-leave="clearResult"
-  >
-    <template v-if="resultRun">
-      <n-alert v-if="resultRun.error" type="error" :bordered="false" style="margin-bottom: 12px">
-        {{ resultRun.error }}
-      </n-alert>
-      <n-alert
-        v-if="resultRun.build.log"
-        type="error"
-        :bordered="false"
-        :title="t('codeAssets.runBuildFailed')"
-        style="margin-bottom: 12px"
-      >
-        <pre class="build-log">{{ resultRun.build.log }}</pre>
-      </n-alert>
-      <div class="view-meta">
-        <span>{{ t(`codeAssets.runStatus_${resultRun.status}`) }}</span>
-        <span v-if="resultRun.finished_at">{{ formatTime(resultRun.finished_at) }}</span>
-        <span>{{ formatSize(resultRun.total_bytes) }}</span>
-      </div>
-      <n-data-table :columns="resultColumns" :data="resultRows" size="small" :max-height="420" />
-    </template>
-  </n-modal>
-  <n-modal
-    v-model:show="showInput"
-    preset="card"
-    style="width: 720px"
-    :title="t('codeAssets.inputTitle')"
-    @after-leave="inputBox = null"
-  >
-    <n-spin v-if="inputLoading" size="large" style="display: block; margin: 32px 0" />
-    <template v-else-if="inputBox">
-      <n-alert v-if="inputBox.truncated" type="info" :bordered="false" style="margin-bottom: 12px">
-        {{ t('codeAssets.inputTruncated', { size: formatSize(inputBox.size) }) }}
-      </n-alert>
-      <pre class="view-content">{{ inputBox.input }}</pre>
-    </template>
   </n-modal>
   <n-modal
     v-model:show="showValidate"
@@ -1161,29 +703,6 @@ const pagination = computed<PaginationProps>(() => ({
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-}
-
-.run-row {
-  display: flex;
-  gap: 16px;
-}
-
-.run-row > :first-child {
-  flex: 1;
-}
-
-.view-content {
-  margin: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  font-family: inherit;
-  font-size: 13px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  word-break: break-all;
-  max-height: 420px;
-  overflow: auto;
 }
 
 .build-log {
