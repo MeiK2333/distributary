@@ -33,7 +33,7 @@ import { useAuthModalStore } from '@/stores/authModal'
 import StatementContent from '@/components/StatementContent.vue'
 import TestsPane from '@/components/TestsPane.vue'
 import CodeAssetPane from '@/components/CodeAssetPane.vue'
-import CopyButton from '@/components/CopyButton.vue'
+import DualContentView from '@/components/DualContentView.vue'
 import { setPageTitle } from '@/utils/title'
 
 const route = useRoute()
@@ -308,22 +308,7 @@ async function save() {
               <h2>{{ t('problem.samples') }}</h2>
               <section v-for="(sample, index) in samples" :key="sample.id" class="sample">
                 <h3 class="sample-title">{{ t('problem.sampleOf', { index: index + 1 }) }}</h3>
-                <div class="sample-table">
-                  <div class="sample-cell">
-                    <div class="sample-cell-header">
-                      <span>{{ t('problem.inputFormat') }}</span>
-                      <CopyButton :text="sample.input" />
-                    </div>
-                    <pre class="sample-content">{{ sample.input }}</pre>
-                  </div>
-                  <div class="sample-cell">
-                    <div class="sample-cell-header">
-                      <span>{{ t('problem.outputFormat') }}</span>
-                      <CopyButton :text="sample.output" />
-                    </div>
-                    <pre class="sample-content">{{ sample.output }}</pre>
-                  </div>
-                </div>
+                <DualContentView :input="sample.input" :output="sample.output" />
               </section>
             </template>
 
@@ -504,42 +489,6 @@ async function save() {
   font-size: 14px;
   font-weight: 600;
   margin: 0 0 8px;
-}
-
-.sample-table {
-  display: flex;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  overflow: hidden;
-}
-
-.sample-cell {
-  flex: 1;
-  min-width: 0;
-}
-
-.sample-cell + .sample-cell {
-  border-left: 1px solid var(--border);
-}
-
-.sample-cell-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 4px 8px 4px 12px;
-  font-size: 13px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg);
-}
-
-.sample-content {
-  margin: 0;
-  padding: 10px 12px;
-  font-family: inherit;
-  font-size: 13px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  word-break: break-all;
 }
 
 .form-grid {

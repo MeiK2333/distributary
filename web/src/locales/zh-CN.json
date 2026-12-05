@@ -74,7 +74,6 @@
     "pretest": "Pretest",
     "actions": "操作",
     "viewTitle": "查看数据：{name}",
-    "editTitle": "编辑数据：{name}",
     "deleteConfirm": "确定删除该测试点吗？",
     "deleted": "已删除",
     "copied": "已复制",
@@ -88,6 +87,7 @@
     "updated": "已保存",
     "create": "创建",
     "save": "保存",
+    "edit": "编辑",
     "cancel": "取消"
   },
   "codeAssets": {

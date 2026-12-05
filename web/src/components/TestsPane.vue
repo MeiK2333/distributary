@@ -10,24 +10,15 @@ import {
   NModal,
   NPopconfirm,
   NPopselect,
-  NSpin,
   NSwitch,
   useMessage,
   type DataTableColumns,
   type PaginationProps,
 } from 'naive-ui'
-import {
-  listTests,
-  createTest,
-  deleteTest,
-  getTestContent,
-  updateTest,
-  type TestContent,
-  type TestItem,
-} from '@/api/problems'
+import { listTests, createTest, deleteTest, updateTest, type TestItem } from '@/api/problems'
 import { ApiError } from '@/api/request'
 import { useAuthModalStore } from '@/stores/authModal'
-import CopyButton from '@/components/CopyButton.vue'
+import TestContentModal from '@/components/TestContentModal.vue'
 
 const props = defineProps<{
   displayId: string
@@ -101,33 +92,16 @@ const flagSwitch = (row: TestItem, field: 'sample' | 'pretest') =>
     onUpdateValue: (value: boolean) => toggleFlag(row, field, value),
   })
 
-// ---- 查看数据 ----
+// ---- 查看 / 编辑数据 ----
 
-// 显隐与数据分开：关闭只收起 showView，离场动画期间标题和内容仍在；数据在动画结束后再清
 const showView = ref(false)
 const viewBox = ref<TestItem | null>(null)
-const viewLoading = ref(false)
-const viewContent = ref<TestContent | null>(null)
+const viewEdit = ref(false)
 
-async function openView(row: TestItem) {
+function openView(row: TestItem, edit = false) {
   viewBox.value = row
-  viewContent.value = null
-  viewLoading.value = true
+  viewEdit.value = edit
   showView.value = true
-  try {
-    viewContent.value = await getTestContent(props.displayId, row.id)
-    viewLoading.value = false
-  } catch (err) {
-    // 转圈保持到离场动画结束，避免卡片先塌成空白
-    showView.value = false
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
-  }
-}
-
-function clearView() {
-  viewBox.value = null
-  viewContent.value = null
-  viewLoading.value = false
 }
 
 // ---- 删除 ----
@@ -186,7 +160,7 @@ function actionsCell(row: TestItem) {
   const buttons = [iconButton(playIcon, () => undefined)]
   // 仅网页编辑来源的测试点支持编辑
   if (row.source === 'manual') {
-    buttons.push(iconButton(editIcon, () => openEdit(row)))
+    buttons.push(iconButton(editIcon, () => openView(row, true)))
   }
   buttons.push(iconButton(eyeIcon, () => openView(row)))
   return h('div', { class: 'row-actions' }, [
@@ -232,33 +206,16 @@ function onAddSelect(key: string | number) {
   }
 }
 
-// 网页编辑弹窗（新增 / 编辑共用）
+// 新增测试点弹窗
 const showForm = ref(false)
-const editing = ref<TestItem | null>(null)
 const saving = ref(false)
 const form = reactive({ name: '', input: '', output: '' })
 
 function openCreate() {
-  editing.value = null
   form.name = ''
   form.input = ''
   form.output = ''
   showForm.value = true
-}
-
-// 编辑：先取内容回填，成功后再弹窗
-async function openEdit(row: TestItem) {
-  editing.value = row
-  try {
-    const content = await getTestContent(props.displayId, row.id)
-    form.name = row.name
-    form.input = content.input
-    form.output = content.output
-    showForm.value = true
-  } catch (err) {
-    editing.value = null
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
-  }
 }
 
 async function submitForm() {
@@ -268,13 +225,8 @@ async function submitForm() {
   }
   saving.value = true
   try {
-    if (editing.value) {
-      await updateTest(props.displayId, editing.value.id, { ...form })
-      message.success(t('tests.updated'))
-    } else {
-      await createTest(props.displayId, { ...form })
-      message.success(t('tests.created'))
-    }
+    await createTest(props.displayId, { ...form })
+    message.success(t('tests.created'))
     showForm.value = false
     await load()
   } catch (err) {
@@ -396,7 +348,7 @@ const pagination = computed<PaginationProps>(() => ({
     v-model:show="showForm"
     preset="card"
     style="width: 640px"
-    :title="editing ? t('tests.editTitle', { name: editing.name }) : t('tests.addWebEdit')"
+    :title="t('tests.addWebEdit')"
   >
     <n-form label-placement="top">
       <n-form-item :label="t('tests.name')" required>
@@ -412,35 +364,17 @@ const pagination = computed<PaginationProps>(() => ({
     <div class="create-actions">
       <n-button @click="showForm = false">{{ t('tests.cancel') }}</n-button>
       <n-button type="primary" :loading="saving" @click="submitForm">
-        {{ editing ? t('tests.save') : t('tests.create') }}
+        {{ t('tests.create') }}
       </n-button>
     </div>
   </n-modal>
-  <n-modal
+  <test-content-modal
     v-model:show="showView"
-    preset="card"
-    style="width: 720px"
-    :title="viewBox ? t('tests.viewTitle', { name: viewBox.name }) : ''"
-    @after-leave="clearView"
-  >
-    <n-spin v-if="viewLoading" size="large" style="display: block; margin: 32px 0" />
-    <div v-else-if="viewContent" class="view-table">
-      <div class="view-cell">
-        <div class="view-cell-header">
-          <span>{{ t('problem.inputFormat') }}</span>
-          <CopyButton :text="viewContent.input" />
-        </div>
-        <pre class="view-content">{{ viewContent.input }}</pre>
-      </div>
-      <div class="view-cell">
-        <div class="view-cell-header">
-          <span>{{ t('problem.outputFormat') }}</span>
-          <CopyButton :text="viewContent.output" />
-        </div>
-        <pre class="view-content">{{ viewContent.output }}</pre>
-      </div>
-    </div>
-  </n-modal>
+    :display-id="displayId"
+    :test="viewBox"
+    :start-in-edit="viewEdit"
+    @saved="load"
+  />
 </template>
 
 <style scoped>
@@ -459,42 +393,5 @@ const pagination = computed<PaginationProps>(() => ({
 .row-actions {
   display: flex;
   gap: 4px;
-}
-
-.view-table {
-  display: flex;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  overflow: hidden;
-}
-
-.view-cell {
-  flex: 1;
-  min-width: 0;
-}
-
-.view-cell + .view-cell {
-  border-left: 1px solid var(--border);
-}
-
-.view-cell-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 4px 8px 4px 12px;
-  font-size: 13px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg);
-}
-
-.view-content {
-  margin: 0;
-  padding: 10px 12px;
-  font-size: 13px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  word-break: break-all;
-  max-height: 420px;
-  overflow: auto;
 }
 </style>
