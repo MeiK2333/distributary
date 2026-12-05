@@ -112,6 +112,7 @@
     "updated": "已儲存",
     "languageRequired": "請選擇語言",
     "standard": "標準答案",
+    "expected": "期望結果",
     "save": "儲存",
     "cancel": "取消",
     "runBuildFailed": "建置失敗",

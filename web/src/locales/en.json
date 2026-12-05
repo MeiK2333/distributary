@@ -112,6 +112,7 @@
     "updated": "Saved",
     "languageRequired": "Please select a language",
     "standard": "Standard",
+    "expected": "Expected",
     "save": "Save",
     "cancel": "Cancel",
     "runBuildFailed": "Build failed",

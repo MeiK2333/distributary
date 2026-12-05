@@ -71,6 +71,15 @@ def _unset_other_standard(db: Session, problem_id: int, exclude_id: int | None) 
         other.standard = False
 
 
+def _ensure_can_be_standard(expected: str, compiled: bool) -> None:
+    """只有期望 AC 且编译通过的 solver 才能设为标程。"""
+    if expected != "AC" or not compiled:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            detail="only an AC-expected and compiled solver can be standard",
+        )
+
+
 def _get_problem_or_404(db: Session, user: User, display_id: str) -> Problem:
     problem = db.scalar(
         select(Problem).where(
@@ -178,6 +187,8 @@ def _make_router(
                     detail=f"{kind} already exists for this problem",
                 )
         if kind == "solver" and data["standard"]:
+            # 新建的 solver 尚无编译结果（compiled=False），标程只能编译通过后再开
+            _ensure_can_be_standard(data["expected"], False)
             _unset_other_standard(db, problem.id, None)
         item = model(**data, problem_id=problem.id)
         db.add(item)
@@ -190,9 +201,8 @@ def _make_router(
                 status.HTTP_409_CONFLICT,
                 detail=f"{kind} already exists for this problem",
             ) from exc
-        # Generator / Validator / Checker 保存后投递异步编译；Solver 无编译状态展示，不投递
-        if kind != "solver":
-            _dispatch_build_check(kind, item.id)
+        # 保存后投递异步编译
+        _dispatch_build_check(kind, item.id)
         return out_schema.model_validate(item)
 
     @router.get("/{item_id}", response_model=out_schema)
@@ -221,6 +231,10 @@ def _make_router(
         if "language" in data:
             _ensure_language(data["language"])
         if kind == "solver" and data.get("standard", item.standard):
+            effective_expected = data.get("expected", item.expected)
+            if not item.standard:
+                # 从 False 开到 True 才校验；保持 True 的其他字段编辑不受影响
+                _ensure_can_be_standard(effective_expected, item.compiled)
             _unset_other_standard(db, item.problem_id, item.id)
         for field, value in data.items():
             setattr(item, field, value)
@@ -235,7 +249,7 @@ def _make_router(
                 update(Test).where(column == item.id).values(**{f"{kind}_id": None})
             )
         db.commit()
-        if {"language", "code"} & data.keys() and kind != "solver":
+        if {"language", "code"} & data.keys():
             _dispatch_build_check(kind, item.id)
         return out_schema.model_validate(item)
 

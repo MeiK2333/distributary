@@ -33,6 +33,7 @@ import { useAuthModalStore } from '@/stores/authModal'
 import StatementContent from '@/components/StatementContent.vue'
 import TestsPane from '@/components/TestsPane.vue'
 import SingleCodeAssetPane from '@/components/SingleCodeAssetPane.vue'
+import SolverPane from '@/components/SolverPane.vue'
 import DualContentView from '@/components/DualContentView.vue'
 import { setPageTitle } from '@/utils/title'
 
@@ -414,6 +415,7 @@ async function save() {
           :display-id="problem?.display_id ?? ''"
           :kind="tab"
         />
+        <SolverPane v-else-if="tab === 'solver'" :display-id="problem?.display_id ?? ''" />
         <n-empty v-else :description="t('problem.tabPlaceholder')" style="padding: 48px 0" />
       </n-tab-pane>
     </n-tabs>

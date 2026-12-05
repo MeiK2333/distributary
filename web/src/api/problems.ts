@@ -158,6 +158,7 @@ export interface CodeAssetItem {
   stderr: string
   // 仅 solver
   standard?: boolean
+  expected?: string
   created_at: string
   updated_at: string
 }
@@ -202,7 +203,7 @@ export function getCodeAsset(
 export function createCodeAsset(
   displayId: string,
   kind: CodeAssetKind,
-  payload: { language: string; code: string; standard?: boolean },
+  payload: { language: string; code: string; standard?: boolean; expected?: string },
 ): Promise<CodeAssetItem> {
   return request<CodeAssetItem>(assetUrl(displayId, kind), { method: 'POST', body: payload })
 }
@@ -215,6 +216,7 @@ export function updateCodeAsset(
     language?: string
     code?: string
     standard?: boolean
+    expected?: string
   },
 ): Promise<CodeAssetItem> {
   return request<CodeAssetItem>(assetUrl(displayId, kind, itemId), {
