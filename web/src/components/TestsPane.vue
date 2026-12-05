@@ -311,7 +311,7 @@ function actionsCell(row: TestItem) {
       circle: true,
       loading: running,
       disabled: reason !== null,
-      onClick: () => runTest(row),
+      onClick: () => undefined,
     },
     { icon: playIcon },
   )
@@ -325,7 +325,14 @@ function actionsCell(row: TestItem) {
           default: () => reason,
         },
       )
-    : runButton
+    : h(
+        NPopconfirm,
+        { onPositiveClick: () => runTest(row) },
+        {
+          trigger: () => runButton,
+          default: () => t('tests.runConfirm'),
+        },
+      )
   return h('div', { class: 'row-actions' }, [
     run,
     h(

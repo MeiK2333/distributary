@@ -122,6 +122,7 @@ def _snapshot(
 
 def _pipeline(snapshot: dict) -> dict:
     """逐级短路执行；每步结束立即把该步的结论与来源外键写库。"""
+    # 每个资产用自己的语言对应的 River（rootfs），不能共用 validator 的
     river = get_river(LANGUAGES[snapshot["validator"][0]].key)
     limits = _problem_limits(snapshot)
     in_path: Path = snapshot["in_path"]
@@ -142,8 +143,9 @@ def _pipeline(snapshot: dict) -> dict:
         return
 
     # 2. 标程求解：非 AC（TLE / MLE / RE / OLE）即未通过
-    sprog = _build(river, snapshot["solver"])
-    s_result = run(river, sprog, in_path, limits=limits)
+    sriver = get_river(LANGUAGES[snapshot["solver"][0]].key)
+    sprog = _build(sriver, snapshot["solver"])
+    s_result = run(sriver, sprog, in_path, limits=limits)
     if judge(s_result, LANGUAGES[snapshot["solver"][0]]) is not Verdict.ACCEPTED:
         shutil.rmtree(sprog.dir, ignore_errors=True)
         # checker 未执行到，不更新
@@ -164,7 +166,7 @@ def _pipeline(snapshot: dict) -> dict:
     # 3. 判定：SPJ 走 checker（argv：输入 / 输出 / 标准答案），标准赛制内置宽松比较
     checked = False
     if snapshot["special"]:
-        checked = _run_checker(river, snapshot, s_result, limits)
+        checked = _run_checker(snapshot, s_result, limits)
     else:
         expected = snapshot["ans_path"].read_bytes()
         checked = compare(s_result.stdout or b"", expected, strict=False)
@@ -181,14 +183,13 @@ def _build(river: River, asset: tuple[str, str]) -> Program:
     return program
 
 
-def _run_checker(
-    river: River, snapshot: dict, solver_result: ExecResult, limits: Limits
-) -> bool:
+def _run_checker(snapshot: dict, solver_result: ExecResult, limits: Limits) -> bool:
     checker = snapshot["checker"]
     if checker is None:  # special 但 checker 被并发删除
         return False
     spec = LANGUAGES[checker[0]]
-    cprog = _build(river, checker)
+    criver = get_river(spec.key)
+    cprog = _build(criver, checker)
     try:
         with tempfile.TemporaryDirectory(prefix="dsh-exec-") as temporary:
             out_path = Path(temporary) / "output.txt"
@@ -202,7 +203,7 @@ def _run_checker(
                     "ans.txt": snapshot["ans_path"],
                 }
             )
-            result = river.exec(
+            result = criver.exec(
                 command[0],
                 # testlib 约定 argv[1..3] = 输入 / 输出 / 标准答案，用沙盒内的文件名
                 args=[*command[1:], "in.txt", "out.txt", "ans.txt"],

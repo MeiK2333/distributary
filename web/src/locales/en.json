@@ -99,7 +99,8 @@
     "stagePending": "Not run",
     "stagePassed": "Passed",
     "stageFailed": "Failed",
-    "stageRunning": "Running…"
+    "stageRunning": "Running…",
+    "runConfirm": "Run this test?"
   },
   "codeAssets": {
     "language": "Language",

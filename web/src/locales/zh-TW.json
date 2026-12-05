@@ -99,7 +99,8 @@
     "stagePending": "未執行",
     "stagePassed": "通過",
     "stageFailed": "未通過",
-    "stageRunning": "執行中…"
+    "stageRunning": "執行中…",
+    "runConfirm": "確定執行該測試點嗎？"
   },
   "codeAssets": {
     "language": "語言",
