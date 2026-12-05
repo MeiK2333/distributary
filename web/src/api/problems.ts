@@ -75,7 +75,9 @@ export interface TestItem {
   checker_id: number | null
   pretest: boolean
   sample: boolean
-  verified: boolean
+  validated: boolean
+  solved: boolean
+  checked: boolean
   source: TestSource
   created_at: string
   updated_at: string
@@ -141,6 +143,19 @@ export function updateTest(
     method: 'PATCH',
     body: payload,
   })
+}
+
+// ---- Tests 执行：提交即返回，结论由 worker 回写 TestItem 的 validated / solved / checked ----
+
+export interface TestExecute {
+  task_id: string
+}
+
+export function executeTest(displayId: string, testId: number): Promise<TestExecute> {
+  return request<TestExecute>(
+    `/api/problems/${encodeURIComponent(displayId)}/tests/${testId}/execute`,
+    { method: 'POST' },
+  )
 }
 
 // ---- Generator / Validator / Checker 共用的代码资源 ----

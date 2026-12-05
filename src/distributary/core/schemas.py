@@ -88,7 +88,9 @@ class TestOut(BaseModel):
     checker_id: int | None
     pretest: bool
     sample: bool
-    verified: bool
+    validated: bool
+    solved: bool
+    checked: bool
     source: TestSource
     created_at: datetime
     updated_at: datetime
@@ -99,6 +101,10 @@ class TestPage(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class TestExecuteOut(BaseModel):
+    task_id: str
 
 
 class TestCreate(BaseModel):
@@ -113,7 +119,6 @@ class TestUpdate(BaseModel):
     output: str | None = None
     sample: bool | None = None
     pretest: bool | None = None
-    verified: bool | None = None
 
 
 class SampleOut(BaseModel):

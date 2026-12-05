@@ -1,6 +1,6 @@
 from celery import shared_task
 
-from distributary.worker import buildcheck, validator
+from distributary.worker import buildcheck, testexec, validator
 from distributary.worker.app import app  # noqa: F401  (确保 broker/backend 初始化)
 
 
@@ -23,3 +23,9 @@ def check_asset(kind: str, asset_id: int) -> str:
 def run_validator(self, validator_id: int, test_ids: list[int]) -> None:
     # 结果写进 run 目录的 result.json，不经 result backend 回传
     validator.execute(self.request.id, validator_id, test_ids)
+
+
+@shared_task(name="distributary.test.execute", ignore_result=True)
+def execute_test(test_id: int) -> None:
+    # 唯一产物是 tests 表的 validated / solved / checked 三个字段
+    testexec.execute(test_id)

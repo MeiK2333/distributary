@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, reactive, ref, watch } from 'vue'
+import { computed, h, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   NButton,
@@ -22,6 +22,7 @@ import {
   createTest,
   deleteTest,
   updateTest,
+  executeTest,
   getSingleCodeAsset,
   listCodeAssets,
   type TestItem,
@@ -208,16 +209,94 @@ const runDisabledReason = computed<string | null>(() => {
 
 watch(() => props.displayId, loadReadiness, { immediate: true })
 
+// ---- 执行：提交任务后轮询列表，直到该行 validated / solved / checked 发生变化 ----
+
+const runningIds = ref<Set<number>>(new Set())
+const EXECUTE_POLL_MS = 2000
+const EXECUTE_TIMEOUT_MS = 5 * 60 * 1000
+let pollTimer: ReturnType<typeof setInterval> | null = null
+
+// 不触发表格 loading 的静默刷新，供轮询使用
+async function silentLoad() {
+  if (!props.displayId) return
+  try {
+    const data = await listTests(props.displayId, page.value, pageSize.value)
+    items.value = data.items
+    total.value = data.total
+  } catch {
+    // 轮询期间的偶发失败不提示，等下一轮
+  }
+}
+
+function stopPolling() {
+  if (pollTimer !== null) {
+    clearInterval(pollTimer)
+    pollTimer = null
+  }
+}
+
+function startPolling(testId: number, before: string) {
+  const startedAt = Date.now()
+  stopPolling()
+  pollTimer = setInterval(() => {
+    void silentLoad().then(() => {
+      const row = items.value.find((item) => item.id === testId)
+      // 行不在了（被删或翻页）：停止等待
+      if (!row) {
+        runningIds.value.delete(testId)
+        stopPolling()
+        return
+      }
+      const after = row.updated_at
+      if (after !== before) {
+        runningIds.value.delete(testId)
+        stopPolling()
+        message.success(t('tests.executed'))
+      } else if (Date.now() - startedAt > EXECUTE_TIMEOUT_MS) {
+        runningIds.value.delete(testId)
+        stopPolling()
+        message.error(t('tests.executeTimeout'))
+      }
+    })
+  }, EXECUTE_POLL_MS)
+}
+
+async function runTest(row: TestItem) {
+  if (runningIds.value.has(row.id)) return
+  // 用 updated_at 判断任务完成：结论可能与提交前相同（如重跑已通过的行），比对字段会永远等不到变化
+  const before = row.updated_at
+  try {
+    await executeTest(props.displayId, row.id)
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      message.error(t('problems.loginRequired'))
+      authModalStore.open('login')
+      return
+    }
+    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    return
+  }
+  runningIds.value.add(row.id)
+  // 重新赋值触发 Set 的响应式更新
+  runningIds.value = new Set(runningIds.value)
+  startPolling(row.id, before)
+}
+
+// 组件销毁时停掉轮询
+onUnmounted(stopPolling)
+
 function actionsCell(row: TestItem) {
   const reason = runDisabledReason.value
+  const running = runningIds.value.has(row.id)
   const runButton = h(
     NButton,
     {
       size: 'small',
       quaternary: true,
       circle: true,
+      loading: running,
       disabled: reason !== null,
-      onClick: () => undefined,
+      onClick: () => runTest(row),
     },
     { icon: playIcon },
   )
@@ -305,8 +384,7 @@ async function submitForm() {
   }
 }
 
-// 勋章列：validator_id 为空表示数据未经过校验（警告黄）；
-// 有 validator 但 verified 为 false 表示校验失败（错误红）
+// 勋章列：validated 为空表示数据未经过校验（警告黄）；校验失败（错误红）由 validator 执行流程写入
 const themeVars = useThemeVars()
 const badgeCell = (row: TestItem) => {
   if (row.validator_id == null) {
@@ -319,7 +397,7 @@ const badgeCell = (row: TestItem) => {
       },
     )
   }
-  if (!row.verified) {
+  if (!row.validated) {
     return h(
       NTooltip,
       {},

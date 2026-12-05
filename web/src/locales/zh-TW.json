@@ -93,7 +93,9 @@
     "cancel": "取消",
     "noValidator": "沒有已設定的 Validator",
     "noStandardSolver": "沒有已通過且標記為標程的 Solver",
-    "noChecker": "Special Judge 題目需要已通過的 Checker"
+    "noChecker": "Special Judge 題目需要已通過的 Checker",
+    "executed": "執行完成",
+    "executeTimeout": "等待逾時，任務可能仍在背景執行，稍後重新整理查看結果"
   },
   "codeAssets": {
     "language": "語言",

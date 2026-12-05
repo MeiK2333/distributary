@@ -93,7 +93,9 @@
     "cancel": "Cancel",
     "noValidator": "No Validator is configured",
     "noStandardSolver": "No compiled solver is marked as standard",
-    "noChecker": "Special Judge problems require a compiled Checker"
+    "noChecker": "Special Judge problems require a compiled Checker",
+    "executed": "Execution finished",
+    "executeTimeout": "Timed out waiting; the task may still be running in the background"
   },
   "codeAssets": {
     "language": "Language",
