@@ -5,10 +5,15 @@ import { NButton } from 'naive-ui'
 import { h } from 'vue'
 import CopyButton from '@/components/CopyButton.vue'
 
-const props = defineProps<{
-  input: string
-  output: string
-}>()
+const props = withDefaults(
+  defineProps<{
+    input: string
+    output: string
+    /** 是否允许原地编辑（概览的样例展示为只读） */
+    editable?: boolean
+  }>(),
+  { editable: true },
+)
 
 const emit = defineEmits<{ save: [field: 'input' | 'output', value: string] }>()
 
@@ -39,38 +44,26 @@ function confirmEdit(field: 'input' | 'output') {
   draft.value = ''
 }
 
-// 与 CopyButton 风格一致的内联 svg 图标
-function svg(paths: string) {
-  return () =>
-    h('svg', {
-      viewBox: '0 0 24 24',
-      width: 14,
-      height: 14,
-      fill: 'none',
-      stroke: 'currentColor',
-      'stroke-width': 1.8,
-      'stroke-linecap': 'round' as const,
-      'stroke-linejoin': 'round' as const,
-      'aria-hidden': 'true',
-      innerHTML: paths,
-    })
+// 与 CopyButton 风格一致的内联 svg 图标（模板中以 icon slot 使用）
+const iconProps = {
+  viewBox: '0 0 24 24',
+  width: 14,
+  height: 14,
+  fill: 'none',
+  stroke: 'currentColor',
+  'stroke-width': 1.8,
+  'stroke-linecap': 'round' as const,
+  'stroke-linejoin': 'round' as const,
+  'aria-hidden': 'true',
 }
 
-const editIcon = svg('<path d="M4 20h4L19 9l-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" />')
-const confirmIcon = svg('<path d="M20 6L9 17l-5-5" />')
-const cancelIcon = svg('<path d="M18 6L6 18M6 6l12 12" />')
+function icon(paths: string) {
+  return () => h('svg', { ...iconProps, innerHTML: paths })
+}
 
-const actionButton = (
-  icon: ReturnType<typeof svg>,
-  label: string,
-  onClick: () => void,
-  type: 'default' | 'primary' | 'error' = 'default',
-) =>
-  h(
-    NButton,
-    { size: 'tiny', quaternary: true, circle: true, type, title: label, 'aria-label': label, onClick },
-    { icon },
-  )
+const editIcon = icon('<path d="M4 20h4L19 9l-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" />')
+const confirmIcon = icon('<path d="M20 6L9 17l-5-5" />')
+const cancelIcon = icon('<path d="M18 6L6 18M6 6l12 12" />')
 </script>
 
 <template>
@@ -80,17 +73,47 @@ const actionButton = (
         <span>{{ t(field === 'input' ? 'problem.inputFormat' : 'problem.outputFormat') }}</span>
         <div class="dual-cell-actions">
           <template v-if="editingField === field">
-            <component
-              :is="actionButton(confirmIcon, t('tests.save'), () => confirmEdit(field), 'primary')"
-            />
-            <component
-              :is="actionButton(cancelIcon, t('tests.cancel'), () => cancelEdit(), 'error')"
-            />
+            <n-button
+              size="tiny"
+              quaternary
+              circle
+              type="primary"
+              :title="t('tests.save')"
+              :aria-label="t('tests.save')"
+              @click="confirmEdit(field)"
+            >
+              <template #icon>
+                <component :is="confirmIcon" />
+              </template>
+            </n-button>
+            <n-button
+              size="tiny"
+              quaternary
+              circle
+              type="error"
+              :title="t('tests.cancel')"
+              :aria-label="t('tests.cancel')"
+              @click="cancelEdit"
+            >
+              <template #icon>
+                <component :is="cancelIcon" />
+              </template>
+            </n-button>
           </template>
           <template v-else>
-            <component
-              :is="actionButton(editIcon, t('tests.edit'), () => startEdit(field))"
-            />
+            <n-button
+              v-if="editable"
+              size="tiny"
+              quaternary
+              circle
+              :title="t('tests.edit')"
+              :aria-label="t('tests.edit')"
+              @click="startEdit(field)"
+            >
+              <template #icon>
+                <component :is="editIcon" />
+              </template>
+            </n-button>
             <CopyButton :text="field === 'input' ? input : output" />
           </template>
         </div>

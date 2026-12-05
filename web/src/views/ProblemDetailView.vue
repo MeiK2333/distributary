@@ -320,7 +320,7 @@ async function save() {
               <h2>{{ t('problem.samples') }}</h2>
               <section v-for="(sample, index) in samples" :key="sample.id" class="sample">
                 <h3 class="sample-title">{{ t('problem.sampleOf', { index: index + 1 }) }}</h3>
-                <DualContentView :input="sample.input" :output="sample.output" />
+                <DualContentView :input="sample.input" :output="sample.output" :editable="false" />
               </section>
             </template>
 

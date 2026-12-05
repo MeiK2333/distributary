@@ -104,6 +104,12 @@ function openView(row: TestItem, edit = false) {
   showView.value = true
 }
 
+// 数据保存后刷新列表，并通知父组件（样例内容变化会影响概览的 Samples）
+function onSaved() {
+  load()
+  emit('changed')
+}
+
 // ---- 删除 ----
 
 const deleting = ref(false)
@@ -379,7 +385,7 @@ const pagination = computed<PaginationProps>(() => ({
     :display-id="displayId"
     :test="viewBox"
     :start-in-edit="viewEdit"
-    @saved="load"
+    @saved="onSaved"
   />
 </template>
 
