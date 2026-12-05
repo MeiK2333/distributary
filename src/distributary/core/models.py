@@ -57,10 +57,11 @@ class Test(TimestampMixin, Base):
     )
     pretest: Mapped[bool] = mapped_column(default=False)
     sample: Mapped[bool] = mapped_column(default=False)
-    # 三类结论：validator 校验通过 / solver 求解产出 / checker 判定通过，由对应执行流程写入
-    validated: Mapped[bool] = mapped_column(default=False)
-    solved: Mapped[bool] = mapped_column(default=False)
-    checked: Mapped[bool] = mapped_column(default=False)
+    # 三类结论：validator 校验通过 / solver 求解产出 / checker 判定通过。
+    # NULL = 未执行（提交执行时重置），true / false = 该步结论；来源外键指向本次使用的资源
+    validated: Mapped[bool | None] = mapped_column(default=None)
+    solved: Mapped[bool | None] = mapped_column(default=None)
+    checked: Mapped[bool | None] = mapped_column(default=None)
     # 创建来源：manual（网页编辑）/ upload（文件上传）/ generator
     source: Mapped[str] = mapped_column(String(16), default="manual")
 

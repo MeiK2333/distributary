@@ -75,9 +75,10 @@ export interface TestItem {
   checker_id: number | null
   pretest: boolean
   sample: boolean
-  validated: boolean
-  solved: boolean
-  checked: boolean
+  // null = 未执行
+  validated: boolean | null
+  solved: boolean | null
+  checked: boolean | null
   source: TestSource
   created_at: string
   updated_at: string

@@ -95,7 +95,11 @@
     "noStandardSolver": "没有已通过且标记为标程的 Solver",
     "noChecker": "Special Judge 题目需要已通过的 Checker",
     "executed": "执行完成",
-    "executeTimeout": "等待超时，任务可能仍在后台执行，稍后刷新查看结果"
+    "executeTimeout": "等待超时，任务可能仍在后台执行，稍后刷新查看结果",
+    "stagePending": "未执行",
+    "stagePassed": "通过",
+    "stageFailed": "未通过",
+    "stageRunning": "执行中…"
   },
   "codeAssets": {
     "language": "语言",

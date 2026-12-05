@@ -95,7 +95,11 @@
     "noStandardSolver": "No compiled solver is marked as standard",
     "noChecker": "Special Judge problems require a compiled Checker",
     "executed": "Execution finished",
-    "executeTimeout": "Timed out waiting; the task may still be running in the background"
+    "executeTimeout": "Timed out waiting; the task may still be running in the background",
+    "stagePending": "Not run",
+    "stagePassed": "Passed",
+    "stageFailed": "Failed",
+    "stageRunning": "Running…"
   },
   "codeAssets": {
     "language": "Language",

@@ -209,12 +209,22 @@ const runDisabledReason = computed<string | null>(() => {
 
 watch(() => props.displayId, loadReadiness, { immediate: true })
 
-// ---- 执行：提交任务后轮询列表，直到该行 validated / solved / checked 发生变化 ----
+// ---- 执行：提交时后端把该行六个执行字段全部置 NULL（NULL = 未执行），之后 worker 每步写一个结论；
+// 前端轮询列表，按字段值 + 短路语义判断流程结束，不依赖时间戳 ----
 
 const runningIds = ref<Set<number>>(new Set())
 const EXECUTE_POLL_MS = 2000
 const EXECUTE_TIMEOUT_MS = 5 * 60 * 1000
 let pollTimer: ReturnType<typeof setInterval> | null = null
+
+// 流程是否已结束：走到的每一步都有结论（非 NULL），短路步之后的不要求
+function pipelineDone(row: TestItem): boolean {
+  if (row.validated === null) return false
+  if (!row.validated) return true
+  if (row.solved === null) return false
+  if (!row.solved) return true
+  return row.checked !== null
+}
 
 // 不触发表格 loading 的静默刷新，供轮询使用
 async function silentLoad() {
@@ -235,7 +245,7 @@ function stopPolling() {
   }
 }
 
-function startPolling(testId: number, before: string) {
+function startPolling(testId: number) {
   const startedAt = Date.now()
   stopPolling()
   pollTimer = setInterval(() => {
@@ -247,8 +257,7 @@ function startPolling(testId: number, before: string) {
         stopPolling()
         return
       }
-      const after = row.updated_at
-      if (after !== before) {
+      if (pipelineDone(row)) {
         runningIds.value.delete(testId)
         stopPolling()
         message.success(t('tests.executed'))
@@ -263,8 +272,6 @@ function startPolling(testId: number, before: string) {
 
 async function runTest(row: TestItem) {
   if (runningIds.value.has(row.id)) return
-  // 用 updated_at 判断任务完成：结论可能与提交前相同（如重跑已通过的行），比对字段会永远等不到变化
-  const before = row.updated_at
   try {
     await executeTest(props.displayId, row.id)
   } catch (err) {
@@ -277,9 +284,17 @@ async function runTest(row: TestItem) {
     return
   }
   runningIds.value.add(row.id)
+  // 与后端行为一致：提交成功后立即在本地重置该行的执行字段，timeline 马上进入「执行中」状态，
+  // 不等下一次轮询
+  row.validated = null
+  row.validator_id = null
+  row.solved = null
+  row.solver_id = null
+  row.checked = null
+  row.checker_id = null
   // 重新赋值触发 Set 的响应式更新
   runningIds.value = new Set(runningIds.value)
-  startPolling(row.id, before)
+  startPolling(row.id)
 }
 
 // 组件销毁时停掉轮询
@@ -384,139 +399,89 @@ async function submitForm() {
   }
 }
 
-// 勋章列：validated 为空表示数据未经过校验（警告黄）；校验失败（错误红）由 validator 执行流程写入
+// 最左列：横向执行 timeline，节点 Validator → Solver → Checker（标准赛制的 Checker 是内置比对，同样有结论）。
+// 节点颜色：灰 = NULL 未执行，绿 = 通过，红 = 未通过；悬停显示「节点名 + 状态」。
+// 不用 NTimeline：它的盒子模型带内容区与固定 margin，塞进紧凑表格单元格无法居中、Tooltip 也对不准圆点。
 const themeVars = useThemeVars()
-const badgeCell = (row: TestItem) => {
-  if (row.validator_id == null) {
-    return h(
-      NTooltip,
-      {},
-      {
-        trigger: () => badgeIcon(themeVars.value.warningColor),
-        default: () => t('tests.unverified'),
-      },
-    )
-  }
-  if (!row.validated) {
-    return h(
-      NTooltip,
-      {},
-      {
-        trigger: () => badgeFailIcon(themeVars.value.errorColor),
-        default: () => t('tests.validateFailed'),
-      },
-    )
+
+const timelineCell = (row: TestItem) => {
+  const nodes: { label: string; value: boolean | null }[] = [
+    { label: t('problem.tab_validator'), value: row.validated },
+    { label: t('problem.tab_solver'), value: row.solved },
+    { label: t('problem.tab_checker'), value: row.checked },
+  ]
+  const statusOf = (value: boolean | null) =>
+    value === null
+      ? t('tests.stagePending')
+      : value
+        ? t('tests.stagePassed')
+        : t('tests.stageFailed')
+  const colorOf = (value: boolean | null) =>
+    value === null
+      ? themeVars.value.dividerColor
+      : value
+        ? themeVars.value.successColor
+        : themeVars.value.errorColor
+  // 正在执行的节点 = 第一个还是 NULL 的步骤；仅当该行有执行在跑时才闪烁
+  const running =
+    runningIds.value.has(row.id) && nodes.some((node) => node.value === null)
+  const isRunning = (index: number) => {
+    if (!running) return false
+    const node = nodes[index]
+    if (node === undefined || node.value !== null) return false
+    const prev = index > 0 ? nodes[index - 1] : undefined
+    return prev === undefined || prev.value !== null
   }
   return h(
-    NTooltip,
-    {},
-    {
-      trigger: () => badgeOkIcon(themeVars.value.successColor),
-      default: () => t('tests.validated'),
-    },
+    'div',
+    { style: { display: 'flex', alignItems: 'center', width: '100%' } },
+    nodes.map((node, index) => {
+      const runningNow = isRunning(index)
+      const dot = h(
+        NTooltip,
+        {},
+        {
+          trigger: () =>
+            h('span', {
+              class: runningNow ? 'tests-pane-stage-dot-running' : undefined,
+              style: {
+                width: '10px',
+                height: '10px',
+                borderRadius: '50%',
+                display: 'block',
+                flexShrink: '0',
+                backgroundColor: runningNow
+                  ? themeVars.value.warningColor
+                  : colorOf(node.value),
+              },
+            }),
+          default: () =>
+            `${node.label}：${runningNow ? t('tests.stageRunning') : statusOf(node.value)}`,
+        },
+      )
+      const line =
+        index > 0
+          ? h('span', {
+              style: {
+                flex: '1',
+                height: '2px',
+                minWidth: '12px',
+                backgroundColor: themeVars.value.dividerColor,
+              },
+            })
+          : null
+      return h('div', { style: { display: 'flex', alignItems: 'center', flex: index > 0 ? '1' : '0' } }, [
+        line,
+        dot,
+      ])
+    }),
   )
 }
 
-// 警告图标（感叹号圆圈）
-const badgeIcon = (color: string) =>
-  h(
-    'svg',
-    {
-      viewBox: '0 0 1024 1024',
-      width: 16,
-      height: 16,
-      style: 'display: block;',
-    },
-    () => [
-      h('path', {
-        d: 'M12.8 512c0 275.2512 223.9488 499.2 499.2 499.2s499.2-223.9488 499.2-499.2a502.1184 502.1184 0 0 0-282.88-449.9968 38.4 38.4 0 1 0-33.28 69.2224A424.96 424.96 0 0 1 934.4 512c0 232.9088-189.4912 422.4-422.4 422.4S89.6 744.9088 89.6 512 279.0912 89.6 512 89.6a38.4 38.4 0 0 0 0-76.8C236.7488 12.8 12.8 236.7488 12.8 512z',
-        fill: color,
-      }),
-      h('path', {
-        d: 'M512 750.3872m-51.2 0a51.2 51.2 0 1 0 102.4 0 51.2 51.2 0 1 0-102.4 0Z',
-        fill: color,
-      }),
-      h('path', {
-        d: 'M512 568.0128a38.4 38.4 0 0 0 38.4-38.4v-307.2a38.4 38.4 0 0 0-76.8 0v307.2c0 21.1968 17.2032 38.4 38.4 38.4z',
-        fill: color,
-      }),
-    ],
-  )
-
-// 失败图标（描边圆圈 + 加粗叉号）
-const badgeFailIcon = (color: string) =>
-  h(
-    'svg',
-    {
-      viewBox: '0 0 1024 1024',
-      width: 16,
-      height: 16,
-      style: 'display: block;',
-    },
-    () => [
-      h('circle', {
-        cx: 512,
-        cy: 512,
-        r: 440,
-        fill: 'none',
-        stroke: color,
-        'stroke-width': 72,
-      }),
-      h('line', {
-        x1: 335,
-        y1: 335,
-        x2: 689,
-        y2: 689,
-        stroke: color,
-        'stroke-width': 110,
-        'stroke-linecap': 'round',
-      }),
-      h('line', {
-        x1: 689,
-        y1: 335,
-        x2: 335,
-        y2: 689,
-        stroke: color,
-        'stroke-width': 110,
-        'stroke-linecap': 'round',
-      }),
-    ],
-  )
-
-// 通过图标（描边圆圈 + 加粗对勾）
-const badgeOkIcon = (color: string) =>
-  h(
-    'svg',
-    {
-      viewBox: '0 0 1024 1024',
-      width: 16,
-      height: 16,
-      style: 'display: block;',
-    },
-    () => [
-      h('circle', {
-        cx: 512,
-        cy: 512,
-        r: 440,
-        fill: 'none',
-        stroke: color,
-        'stroke-width': 72,
-      }),
-      h('path', {
-        d: 'M310 535 L460 685 L720 370',
-        fill: 'none',
-        stroke: color,
-        'stroke-width': 110,
-        'stroke-linecap': 'round',
-        'stroke-linejoin': 'round',
-      }),
-    ],
-  )
-
 const columns = computed<DataTableColumns<TestItem>>(() => {
   const cols: DataTableColumns<TestItem> = [
-    // 勋章列：无表头，仅占位
-    { title: '', key: 'badge', width: 40, render: badgeCell },
+    // 最左列：执行 timeline，无表头
+    { title: '', key: 'badge', width: 120, render: timelineCell },
     {
       title: t('tests.sample'),
       key: 'sample',
@@ -691,5 +656,22 @@ const pagination = computed<PaginationProps>(() => ({
 .row-actions {
   display: flex;
   gap: 4px;
+}
+</style>
+
+<!-- 非 scoped：timeline 节点由 naive-ui 表格渲染，拿不到本组件的 scoped 属性 -->
+<style>
+@keyframes tests-pane-stage-jump {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.tests-pane-stage-dot-running {
+  animation: tests-pane-stage-jump 0.8s ease-in-out infinite;
 }
 </style>

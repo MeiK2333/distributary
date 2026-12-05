@@ -52,6 +52,15 @@ def start_execute(
     if problem.mode == "special" and (checker is None or not checker.compiled):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="no compiled checker")
 
+    # 重置该行的执行状态：NULL = 未执行，前端据此 + 短路语义判断流程结束
+    test.validated = None
+    test.validator_id = None
+    test.solved = None
+    test.solver_id = None
+    test.checked = None
+    test.checker_id = None
+    db.commit()
+
     task_id = uuid.uuid4().hex
     try:
         execute_test.apply_async(args=[test.id], task_id=task_id)

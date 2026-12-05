@@ -1,7 +1,6 @@
 import logging
 import shutil
 import tempfile
-from datetime import UTC, datetime
 from pathlib import Path
 
 from river import ExecResult, River
@@ -54,9 +53,13 @@ def execute(test_id: int) -> None:
             select(Checker).where(Checker.problem_id == test.problem_id)
         )
         snapshot = None
-        if problem is not None and validator is not None and solver is not None:
-            if problem.mode != "special" or checker is not None:
-                snapshot = _snapshot(test, problem, validator, solver, checker)
+        if (
+            problem is not None
+            and validator is not None
+            and solver is not None
+            and (problem.mode != "special" or checker is not None)
+        ):
+            snapshot = _snapshot(test, problem, validator, solver, checker)
     if snapshot is None:
         # 资源缺失或题目已删：没有可写的结论，保持原状
         logger.info("test %s 的资源不满足执行条件，跳过", test_id)
@@ -174,7 +177,7 @@ def _build(river: River, asset: tuple[str, str]) -> Program:
     program = build(river, spec, asset[1])
     if isinstance(program, BuildFailure):
         # API 已确保编译通过，这里兜底（资产在提交后被改码且未重新编译）
-        raise RuntimeError(f"asset build failed: {asset[0]}")
+        raise TypeError(f"asset build failed: {asset[0]}")
     return program
 
 
@@ -235,6 +238,4 @@ def _write_result(test_id: int, result: dict) -> None:
         for key, value in result.items():
             if value is not None:
                 setattr(test, key, value)
-        # func.now() 在 SQLite 只有秒级精度，显式写微秒时间戳供前端用 updated_at 判断完成
-        test.updated_at = datetime.now(UTC)
         db.commit()

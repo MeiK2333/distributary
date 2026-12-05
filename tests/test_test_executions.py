@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 from kombu.exceptions import OperationalError
-from sqlalchemy import create_engine, event, select
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
 from distributary.api.views import test_executions
@@ -230,7 +230,7 @@ def test_start_rejects_foreign_test(
     seeded: tuple[User, Problem, DbTest],
     task,
 ) -> None:
-    user, problem, test = seeded
+    user, problem, _test = seeded
     _add_assets(db, problem)
     other = Problem(user_id=user.id, display_id="B", title="t")
     db.add(other)

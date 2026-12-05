@@ -88,9 +88,10 @@ class TestOut(BaseModel):
     checker_id: int | None
     pretest: bool
     sample: bool
-    validated: bool
-    solved: bool
-    checked: bool
+    # NULL = 未执行
+    validated: bool | None
+    solved: bool | None
+    checked: bool | None
     source: TestSource
     created_at: datetime
     updated_at: datetime
