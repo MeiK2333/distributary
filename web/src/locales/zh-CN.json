@@ -73,7 +73,6 @@
     "sample": "样例",
     "pretest": "Pretest",
     "actions": "操作",
-    "viewTitle": "查看数据：{name}",
     "deleteConfirm": "确定删除该测试点吗？",
     "deleted": "已删除",
     "copied": "已复制",

@@ -73,7 +73,6 @@
     "sample": "Sample",
     "pretest": "Pretest",
     "actions": "Actions",
-    "viewTitle": "View test: {name}",
     "deleteConfirm": "Delete this test?",
     "deleted": "Deleted",
     "copied": "Copied",

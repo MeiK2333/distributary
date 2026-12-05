@@ -88,7 +88,7 @@ async function save() {
     :show="show"
     preset="card"
     style="width: 720px"
-    :title="test ? t('tests.viewTitle', { name: test.name }) : ''"
+    :closable="false"
     @update:show="emit('update:show', $event)"
     @after-leave="clearState"
   >
