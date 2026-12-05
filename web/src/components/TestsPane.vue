@@ -135,12 +135,6 @@ const iconProps = {
   'aria-hidden': 'true',
 }
 
-const eyeIcon = () =>
-  h('svg', iconProps, [
-    h('path', { d: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z' }),
-    h('circle', { cx: 12, cy: 12, r: 3 }),
-  ])
-
 const trashIcon = () =>
   h('svg', iconProps, [h('path', { d: 'M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6' })])
 
@@ -162,7 +156,6 @@ function actionsCell(row: TestItem) {
   if (row.source === 'manual') {
     buttons.push(iconButton(editIcon, () => openView(row, true)))
   }
-  buttons.push(iconButton(eyeIcon, () => openView(row)))
   return h('div', { class: 'row-actions' }, [
     ...buttons,
     h(
@@ -257,7 +250,30 @@ const columns = computed<DataTableColumns<TestItem>>(() => {
   const cols: DataTableColumns<TestItem> = [
     // 勋章列：无表头，仅占位
     { title: '', key: 'badge', width: 40, render: badgeCell },
-    { title: t('tests.name'), key: 'name', width: 160, ellipsis: { tooltip: true } },
+    {
+      title: t('tests.sample'),
+      key: 'sample',
+      width: 72,
+      render: (row) => flagSwitch(row, 'sample'),
+    },
+    {
+      title: t('tests.pretest'),
+      key: 'pretest',
+      width: 72,
+      render: (row) => flagSwitch(row, 'pretest'),
+    },
+    {
+      title: t('tests.name'),
+      key: 'name',
+      width: 160,
+      ellipsis: { tooltip: true },
+      render: (row) =>
+        h(
+          NButton,
+          { text: true, type: 'primary', onClick: () => openView(row) },
+          { default: () => row.name },
+        ),
+    },
     {
       title: t('tests.inSize'),
       key: 'in_size',
@@ -282,22 +298,12 @@ const columns = computed<DataTableColumns<TestItem>>(() => {
       width: 100,
       render: (row) => t(`tests.source_${row.source}`),
     },
-    {
-      title: t('tests.sample'),
-      key: 'sample',
-      width: 90,
-      render: (row) => flagSwitch(row, 'sample'),
-    },
-    {
-      title: t('tests.pretest'),
-      key: 'pretest',
-      width: 90,
-      render: (row) => flagSwitch(row, 'pretest'),
-    },
+    // 占满剩余空间的空列
+    { title: '', key: 'spacer' },
     {
       title: t('tests.actions'),
       key: 'actions',
-      width: 110,
+      width: 120,
       render: actionsCell,
     },
   )
