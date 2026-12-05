@@ -407,6 +407,7 @@ async function save() {
           v-if="tab === 'tests'"
           :display-id="problem?.display_id ?? ''"
           :judge-style="problem?.style ?? 'acm'"
+          :mode="problem?.mode ?? 'standard'"
           @changed="reloadSamples"
           @goto="switchTab($event)"
         />

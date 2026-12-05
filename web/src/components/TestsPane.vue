@@ -17,7 +17,16 @@ import {
   type DataTableColumns,
   type PaginationProps,
 } from 'naive-ui'
-import { listTests, createTest, deleteTest, updateTest, type TestItem } from '@/api/problems'
+import {
+  listTests,
+  createTest,
+  deleteTest,
+  updateTest,
+  getSingleCodeAsset,
+  listCodeAssets,
+  type TestItem,
+  type JudgeMode,
+} from '@/api/problems'
 import { ApiError } from '@/api/request'
 import { useAuthModalStore } from '@/stores/authModal'
 import TestContentModal from '@/components/TestContentModal.vue'
@@ -25,6 +34,7 @@ import TestContentModal from '@/components/TestContentModal.vue'
 const props = defineProps<{
   displayId: string
   judgeStyle: 'acm' | 'oi'
+  mode: JudgeMode
 }>()
 const emit = defineEmits<{ changed: []; goto: [tab: string] }>()
 
@@ -146,18 +156,84 @@ const trashIcon = () =>
 
 const playIcon = () => h('svg', iconProps, [h('path', { d: 'M7 4l13 8-13 8z' })])
 
-function iconButton(
-  icon: () => ReturnType<typeof h>,
-  onClick: () => void,
-  size: 'small' | 'tiny' = 'small',
-  type: 'default' | 'primary' | 'error' = 'default',
-) {
-  return h(NButton, { size, quaternary: true, circle: true, type, onClick }, { icon })
+// ---- 执行按钮的前置条件：Validator / 标程 Solver /（SPJ 时）Checker 均需编译通过 ----
+// 404 表示该资源还不存在，属预期；其余错误静默降级为禁用
+
+const validatorOk = ref(false)
+const solverOk = ref(false)
+const checkerOk = ref(false)
+
+async function fetchSingle(kind: 'validator' | 'checker'): Promise<boolean> {
+  try {
+    const asset = await getSingleCodeAsset(props.displayId, kind)
+    return asset.compiled
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return false
+    throw err
+  }
 }
 
+async function hasCompiledStandardSolver(): Promise<boolean> {
+  // 列表接口按页返回（page_size ≤ 100），循环取满
+  const pageSize = 100
+  for (let pageCount = 1; ; pageCount++) {
+    const data = await listCodeAssets(props.displayId, 'solver', pageCount, pageSize)
+    if (data.items.some((item) => item.compiled && item.standard)) return true
+    if (data.items.length >= data.total) return false
+  }
+}
+
+async function loadReadiness() {
+  if (!props.displayId) return
+  try {
+    const [validator, checker, solver] = await Promise.all([
+      fetchSingle('validator'),
+      fetchSingle('checker'),
+      hasCompiledStandardSolver(),
+    ])
+    validatorOk.value = validator
+    checkerOk.value = checker
+    solverOk.value = solver
+  } catch {
+    // 拉取失败时保持全部 false（按钮禁用），不阻断列表本身
+  }
+}
+
+const runDisabledReason = computed<string | null>(() => {
+  if (!validatorOk.value) return t('tests.noValidator')
+  if (!solverOk.value) return t('tests.noStandardSolver')
+  if (props.mode === 'special' && !checkerOk.value) return t('tests.noChecker')
+  return null
+})
+
+watch(() => props.displayId, loadReadiness, { immediate: true })
+
 function actionsCell(row: TestItem) {
+  const reason = runDisabledReason.value
+  const runButton = h(
+    NButton,
+    {
+      size: 'small',
+      quaternary: true,
+      circle: true,
+      disabled: reason !== null,
+      onClick: () => undefined,
+    },
+    { icon: playIcon },
+  )
+  // 禁用按钮不触发 hover 事件，外面包一层 span 让 Tooltip 生效
+  const run = reason
+    ? h(
+        NTooltip,
+        {},
+        {
+          trigger: () => h('span', { style: 'display: inline-flex' }, runButton),
+          default: () => reason,
+        },
+      )
+    : runButton
   return h('div', { class: 'row-actions' }, [
-    iconButton(playIcon, () => undefined),
+    run,
     h(
       NPopconfirm,
       { onPositiveClick: () => remove(row) },

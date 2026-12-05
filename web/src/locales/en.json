@@ -90,7 +90,10 @@
     "create": "Create",
     "save": "Save",
     "edit": "Edit",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "noValidator": "No Validator is configured",
+    "noStandardSolver": "No compiled solver is marked as standard",
+    "noChecker": "Special Judge problems require a compiled Checker"
   },
   "codeAssets": {
     "language": "Language",

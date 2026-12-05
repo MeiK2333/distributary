@@ -90,7 +90,10 @@
     "create": "创建",
     "save": "保存",
     "edit": "编辑",
-    "cancel": "取消"
+    "cancel": "取消",
+    "noValidator": "没有已配置的 Validator",
+    "noStandardSolver": "没有已通过且标记为标程的 Solver",
+    "noChecker": "Special Judge 题目需要已通过的 Checker"
   },
   "codeAssets": {
     "language": "语言",
