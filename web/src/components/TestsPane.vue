@@ -152,8 +152,15 @@ const editIcon = () =>
     h('path', { d: 'M13.5 6.5l4 4' }),
   ])
 
-function iconButton(icon: () => ReturnType<typeof h>, onClick: () => void) {
-  return h(NButton, { size: 'small', quaternary: true, circle: true, onClick }, { icon })
+// 名称编辑将改用其他方式实现，铅笔图标保留给操作列的编辑按钮使用
+
+function iconButton(
+  icon: () => ReturnType<typeof h>,
+  onClick: () => void,
+  size: 'small' | 'tiny' = 'small',
+  type: 'default' | 'primary' | 'error' = 'default',
+) {
+  return h(NButton, { size, quaternary: true, circle: true, type, onClick }, { icon })
 }
 
 function actionsCell(row: TestItem) {
@@ -274,12 +281,25 @@ const columns = computed<DataTableColumns<TestItem>>(() => {
       width: 160,
       ellipsis: { tooltip: true },
       render: (row) =>
-        h(
-          NButton,
-          { text: true, type: 'primary', onClick: () => openView(row) },
-          { default: () => row.name },
-        ),
-    },
+        h('div', {
+          class: 'name-cell',
+          style: { display: 'flex', alignItems: 'center', gap: '2px', minWidth: '0' },
+        }, [
+          h('span', {
+            style: {
+              flex: '1',
+              minWidth: '0',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+              color: '#18a058',
+              cursor: 'pointer',
+            },
+            title: row.name,
+            onClick: () => openView(row),
+          }, row.name),
+        ]),
+      },
     {
       title: t('tests.inSize'),
       key: 'in_size',
@@ -390,6 +410,12 @@ const pagination = computed<PaginationProps>(() => ({
 </template>
 
 <style scoped>
+
+.name-cell :first-child {
+  /* 链接占满剩余宽度，ellipsis 生效 */
+  overflow: hidden;
+}
+
 .toolbar {
   display: flex;
   justify-content: flex-end;
