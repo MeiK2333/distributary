@@ -88,6 +88,7 @@ class TestOut(BaseModel):
     checker_id: int | None
     pretest: bool
     sample: bool
+    verified: bool
     source: TestSource
     created_at: datetime
     updated_at: datetime
@@ -112,6 +113,7 @@ class TestUpdate(BaseModel):
     output: str | None = None
     sample: bool | None = None
     pretest: bool | None = None
+    verified: bool | None = None
 
 
 class SampleOut(BaseModel):
