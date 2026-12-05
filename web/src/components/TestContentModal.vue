@@ -62,6 +62,19 @@ function cancelEdit() {
   editing.value = false
 }
 
+// DualContentView 的原地单格编辑：只保存对应字段
+async function saveField(field: 'input' | 'output', value: string) {
+  if (!props.test) return
+  try {
+    await updateTest(props.displayId, props.test.id, { [field]: value })
+    content.value = { ...content.value!, [field]: value }
+    message.success(t('tests.updated'))
+    emit('saved')
+  } catch (err) {
+    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+  }
+}
+
 async function save() {
   if (!props.test) return
   if (!form.value.name.trim()) {
@@ -96,7 +109,12 @@ async function save() {
     <div tabindex="0" class="modal-body">
       <n-spin v-if="loading" size="large" style="display: block; margin: 32px 0" />
       <template v-else-if="content">
-        <dual-content-view v-if="!editing" :input="content.input" :output="content.output" />
+        <dual-content-view
+          v-if="!editing"
+          :input="content.input"
+          :output="content.output"
+          @save="saveField"
+        />
         <template v-else>
           <div class="name-row">
             <span class="name-label">{{ t('tests.name') }}</span>
