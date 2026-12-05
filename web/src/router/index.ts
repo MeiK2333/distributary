@@ -31,7 +31,10 @@ const router = createRouter({
   routes,
 })
 
-router.afterEach((to) => {
+router.afterEach((to, from) => {
+  // problem-detail 的标题由视图维护（题目标题）；切 tab 是同一路由内的跳转，不要覆盖，
+  // 从其它页面首次进入时仍设置回退标题
+  if (to.name === 'problem-detail' && from.name === 'problem-detail') return
   const key = to.meta.title
   setPageTitle(typeof key === 'string' ? i18n.global.t(key) : undefined)
 })
