@@ -268,7 +268,14 @@ const badgeCell = (row: TestItem) => {
       },
     )
   }
-  return null
+  return h(
+    NTooltip,
+    {},
+    {
+      trigger: () => badgeOkIcon(themeVars.value.successColor),
+      default: () => t('tests.validated'),
+    },
+  )
 }
 
 // 警告图标（感叹号圆圈）
@@ -333,6 +340,36 @@ const badgeFailIcon = (color: string) =>
         stroke: color,
         'stroke-width': 110,
         'stroke-linecap': 'round',
+      }),
+    ],
+  )
+
+// 通过图标（描边圆圈 + 加粗对勾）
+const badgeOkIcon = (color: string) =>
+  h(
+    'svg',
+    {
+      viewBox: '0 0 1024 1024',
+      width: 16,
+      height: 16,
+      style: 'display: block;',
+    },
+    () => [
+      h('circle', {
+        cx: 512,
+        cy: 512,
+        r: 440,
+        fill: 'none',
+        stroke: color,
+        'stroke-width': 72,
+      }),
+      h('path', {
+        d: 'M310 535 L460 685 L720 370',
+        fill: 'none',
+        stroke: color,
+        'stroke-width': 110,
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
       }),
     ],
   )

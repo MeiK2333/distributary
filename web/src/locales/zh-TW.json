@@ -74,6 +74,7 @@
     "pretest": "Pretest",
     "unverified": "資料未校驗",
     "validateFailed": "資料校驗失敗！",
+    "validated": "校驗通過",
     "actions": "操作",
     "deleteConfirm": "確定刪除該測試點嗎？",
     "deleted": "已刪除",

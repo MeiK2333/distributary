@@ -74,6 +74,7 @@
     "pretest": "Pretest",
     "unverified": "Not validated",
     "validateFailed": "Validation failed!",
+    "validated": "Validated",
     "actions": "Actions",
     "deleteConfirm": "Delete this test?",
     "deleted": "Deleted",
