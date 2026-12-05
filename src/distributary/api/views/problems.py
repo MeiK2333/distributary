@@ -100,7 +100,7 @@ def list_tests(
     items = db.scalars(
         select(Test)
         .where(condition)
-        .order_by(Test.id)
+        .order_by(Test.name, Test.id)
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()
@@ -170,14 +170,11 @@ def update_test(
         in_path = Path(test.in_path).expanduser()
         in_path.write_text(data, encoding="utf-8")
         test.in_size = in_path.stat().st_size
-        # 手动改过数据后标程的确认不再有效
-        test.verified = False
     data = fields.pop("output", None)
     if data is not None:
         ans_path = Path(test.ans_path).expanduser()
         ans_path.write_text(data, encoding="utf-8")
         test.ans_size = ans_path.stat().st_size
-        test.verified = False
     for field, value in fields.items():
         setattr(test, field, value)
     db.commit()

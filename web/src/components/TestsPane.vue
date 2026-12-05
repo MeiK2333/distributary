@@ -12,7 +12,6 @@ import {
   NPopselect,
   NSpin,
   NSwitch,
-  NTag,
   useMessage,
   type DataTableColumns,
   type PaginationProps,
@@ -80,11 +79,6 @@ watch(
     if (prev !== null && mode === null) load()
   },
 )
-
-const boolTag = (value: boolean) =>
-  h(NTag, { size: 'small', type: value ? 'success' : 'default', bordered: false }, () =>
-    value ? '✓' : '—',
-  )
 
 // 切换 sample / pretest：先让 switch 更新，请求失败后回滚并报错
 async function toggleFlag(row: TestItem, field: 'sample' | 'pretest', value: boolean) {
@@ -330,12 +324,6 @@ const columns = computed<DataTableColumns<TestItem>>(() => {
       render: (row) => flagSwitch(row, 'pretest'),
     },
     {
-      title: t('tests.verified'),
-      key: 'verified',
-      width: 90,
-      render: (row) => boolTag(row.verified),
-    },
-    {
       title: t('tests.actions'),
       key: 'actions',
       width: 110,
@@ -344,6 +332,11 @@ const columns = computed<DataTableColumns<TestItem>>(() => {
   )
   return cols
 })
+
+// name 列带 ellipsis 会把 tableLayout 固定为 fixed，窄屏时不设 scroll-x 就无法横向滚动
+const scrollX = computed(() =>
+  columns.value.reduce((sum, col) => sum + ((col as { width?: number }).width ?? 0), 0),
+)
 
 const pagination = computed<PaginationProps>(() => ({
   page: page.value,
@@ -377,6 +370,7 @@ const pagination = computed<PaginationProps>(() => ({
     :data="items"
     :loading="loading"
     :pagination="pagination"
+    :scroll-x="scrollX"
     remote
   />
   <n-modal

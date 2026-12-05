@@ -72,7 +72,6 @@
     "source_generator": "Generator",
     "sample": "样例",
     "pretest": "Pretest",
-    "verified": "已验证",
     "actions": "操作",
     "viewTitle": "查看数据：{name}",
     "editTitle": "编辑数据：{name}",

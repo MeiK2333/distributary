@@ -72,7 +72,6 @@
     "source_generator": "Generator",
     "sample": "Sample",
     "pretest": "Pretest",
-    "verified": "Verified",
     "actions": "Actions",
     "viewTitle": "View test: {name}",
     "editTitle": "Edit test: {name}",

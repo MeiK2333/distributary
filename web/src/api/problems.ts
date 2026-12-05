@@ -69,7 +69,10 @@ export interface TestItem {
   in_size: number
   ans_size: number
   score: number
-  verified: boolean
+  generator_id: number | null
+  validator_id: number | null
+  solver_id: number | null
+  checker_id: number | null
   pretest: boolean
   sample: boolean
   source: TestSource

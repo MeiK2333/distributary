@@ -72,7 +72,6 @@
     "source_generator": "Generator",
     "sample": "樣例",
     "pretest": "Pretest",
-    "verified": "已驗證",
     "actions": "操作",
     "viewTitle": "查看資料：{name}",
     "editTitle": "編輯資料：{name}",

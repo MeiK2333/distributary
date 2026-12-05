@@ -82,7 +82,10 @@ class TestOut(BaseModel):
     in_size: int
     ans_size: int
     score: int
-    verified: bool
+    generator_id: int | None
+    validator_id: int | None
+    solver_id: int | None
+    checker_id: int | None
     pretest: bool
     sample: bool
     source: TestSource

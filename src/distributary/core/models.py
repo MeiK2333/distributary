@@ -41,7 +41,19 @@ class Test(TimestampMixin, Base):
     problem_id: Mapped[int] = mapped_column(
         ForeignKey("problems.id", ondelete="CASCADE"), index=True
     )
-    verified: Mapped[bool] = mapped_column(default=False)
+    # 来源：由哪个 generator / validator / solver / checker 产出或确认，可为空
+    generator_id: Mapped[int | None] = mapped_column(
+        ForeignKey("generators.id", ondelete="SET NULL")
+    )
+    validator_id: Mapped[int | None] = mapped_column(
+        ForeignKey("validators.id", ondelete="SET NULL")
+    )
+    solver_id: Mapped[int | None] = mapped_column(
+        ForeignKey("solvers.id", ondelete="SET NULL")
+    )
+    checker_id: Mapped[int | None] = mapped_column(
+        ForeignKey("checkers.id", ondelete="SET NULL")
+    )
     pretest: Mapped[bool] = mapped_column(default=False)
     sample: Mapped[bool] = mapped_column(default=False)
     # 创建来源：manual（网页编辑）/ upload（文件上传）/ generator
