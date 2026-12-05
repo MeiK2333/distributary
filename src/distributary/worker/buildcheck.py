@@ -3,8 +3,11 @@ from dataclasses import asdict, dataclass
 from typing import Literal
 
 from river import RiverError
+from sqlalchemy import select
 
+from distributary.core.db import SessionLocal
 from distributary.core.languages import LANGUAGES
+from distributary.core.models import Checker, Generator, Solver, Validator
 from distributary.worker.runner import BuildFailure, build
 from distributary.worker.sandbox import get_river
 
@@ -43,3 +46,33 @@ def check(language: str, code: str) -> dict:
     # 产物只在构建期用一次，随即删掉
     shutil.rmtree(outcome.dir, ignore_errors=True)
     return asdict(BuildCheck(status="ok"))
+
+
+_ASSET_MODELS = {
+    "generator": Generator,
+    "validator": Validator,
+    "solver": Solver,
+    "checker": Checker,
+}
+
+
+def check_asset(kind: str, asset_id: int) -> str:
+    """按主键构建一条代码资源记录，编译结果直接回写数据库。
+
+    消息体只带 (kind, asset_id)，状态都在库里；记录已被删除时静默跳过。
+    返回结果 status 供 result backend 观测，业务不依赖。
+    """
+    model = _ASSET_MODELS.get(kind)
+    if model is None:
+        return "error"
+    with SessionLocal() as db:
+        item = db.scalar(select(model).where(model.id == asset_id))
+        if item is None:
+            return "missing"
+        result = check(item.language, item.code)
+        item.compiled = result["status"] == "ok"
+        # log 是编译器 stderr，error 是环境问题描述，都落到 stderr 供前端展示
+        item.stderr = result.get("log") or result.get("error") or ""
+        item.stdout = ""
+        db.commit()
+    return result["status"]

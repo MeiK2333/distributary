@@ -14,6 +14,11 @@ def check_build(language: str, code: str) -> dict:
     return buildcheck.check(language, code)
 
 
+@shared_task(name="distributary.build.check_asset", ignore_result=True)
+def check_asset(kind: str, asset_id: int) -> str:
+    return buildcheck.check_asset(kind, asset_id)
+
+
 @shared_task(bind=True, name="distributary.validator.run", ignore_result=True)
 def run_validator(self, validator_id: int, test_ids: list[int]) -> None:
     # 结果写进 run 目录的 result.json，不经 result backend 回传

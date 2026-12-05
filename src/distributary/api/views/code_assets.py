@@ -4,7 +4,7 @@ from collections.abc import Callable
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -16,6 +16,7 @@ from distributary.core.models import (
     Generator,
     Problem,
     Solver,
+    Test,
     User,
     Validator,
 )
@@ -30,6 +31,7 @@ from distributary.core.schemas import (
     SolverPage,
     SolverUpdate,
 )
+from distributary.worker.tasks import check_asset
 
 CodeAssetModel = Generator | Validator | Checker | Solver
 
@@ -89,6 +91,14 @@ def _get_asset_or_404(
     if item is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"{kind} not found")
     return item
+
+
+def _dispatch_build_check(kind: Kind, item_id: int) -> None:
+    """保存后投递异步编译任务；broker 不可达时不影响保存，只记日志。"""
+    try:
+        check_asset.apply_async(args=(kind, item_id))
+    except Exception:
+        logger.warning("投递 %s #%s 的编译任务失败", kind, item_id, exc_info=True)
 
 
 def _make_router(
@@ -160,6 +170,8 @@ def _make_router(
                 status.HTTP_409_CONFLICT,
                 detail=f"{kind} already exists for this problem",
             ) from exc
+        if kind == "generator":
+            _dispatch_build_check(kind, item.id)
         return out_schema.model_validate(item)
 
     @router.get("/{item_id}", response_model=out_schema)
@@ -191,7 +203,19 @@ def _make_router(
             _unset_other_standard(db, item.problem_id, item.id)
         for field, value in data.items():
             setattr(item, field, value)
+        if {"language", "code"} & data.keys():
+            # 代码 / 语言变了就重置编译状态，等异步任务回写
+            item.compiled = False
+            item.stdout = ""
+            item.stderr = ""
+            # 旧代码产出的测试点不再有效：断开 tests 表里指向本记录的来源外键
+            column = getattr(Test, f"{kind}_id")
+            db.execute(
+                update(Test).where(column == item.id).values(**{f"{kind}_id": None})
+            )
         db.commit()
+        if kind == "generator" and {"language", "code"} & data.keys():
+            _dispatch_build_check(kind, item.id)
         return out_schema.model_validate(item)
 
     @router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
