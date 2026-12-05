@@ -100,7 +100,7 @@
     "stagePassed": "通過",
     "stageFailed": "未通過",
     "stageRunning": "執行中…",
-    "runConfirm": "確定執行該測試點嗎？"
+    "runConfirm": "確定評測該測試點？"
   },
   "codeAssets": {
     "language": "語言",

@@ -100,7 +100,7 @@
     "stagePassed": "Passed",
     "stageFailed": "Failed",
     "stageRunning": "Running…",
-    "runConfirm": "Run this test?"
+    "runConfirm": "Judge this test?"
   },
   "codeAssets": {
     "language": "Language",
