@@ -284,8 +284,27 @@ async function submitForm() {
   }
 }
 
+// 勋章列的绿色对勾（占位实现，后续按状态替换）
+const badgeCell = () =>
+  h(
+    'svg',
+    { viewBox: '0 0 24 24', width: 16, height: 16, style: 'display: block; color: #18a058' },
+    () => [
+      h('path', {
+        d: 'M20 6L9 17l-5-5',
+        fill: 'none',
+        stroke: 'currentColor',
+        'stroke-width': '3',
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+      }),
+    ],
+  )
+
 const columns = computed<DataTableColumns<TestItem>>(() => {
   const cols: DataTableColumns<TestItem> = [
+    // 勋章列：无表头，仅占位
+    { title: '', key: 'badge', width: 40, render: badgeCell },
     { title: t('tests.name'), key: 'name', width: 160, ellipsis: { tooltip: true } },
     {
       title: t('tests.inSize'),
