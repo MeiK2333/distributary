@@ -40,6 +40,20 @@ const dirty = computed(
 const loading = ref(false)
 const saving = ref(false)
 
+// 只读 / 编辑模式：已有 Generator 加载后默认只读，点「编辑」进入；没有则直接新建（即编辑态）
+const editing = ref(false)
+
+function startEditing() {
+  editing.value = true
+}
+
+function cancelEditing() {
+  // 回到只读基线，丢弃未保存的改动
+  language.value = baseline.value.language
+  code.value = baseline.value.code
+  editing.value = false
+}
+
 // ---- 编译状态 ----
 // idle：保存过但还没编译结果（旧数据）；building：保存后任务执行中；ok / failed：有结论
 type BuildStatus = 'idle' | 'building' | 'ok' | 'failed'
@@ -116,6 +130,7 @@ async function load() {
   baseline.value = { language: 'python', code: '' }
   buildStatus.value = 'idle'
   buildLog.value = ''
+  editing.value = false
   try {
     const data = await listCodeAssets(props.displayId, 'generator', 1, 1)
     const item = data.items[0]
@@ -126,6 +141,9 @@ async function load() {
       baseline.value = { language: item.language, code: item.code }
       buildStatus.value = item.compiled ? 'ok' : item.stderr ? 'failed' : 'idle'
       buildLog.value = item.stderr
+    } else {
+      // 没有数据，直接进入新建（编辑）模式
+      editing.value = true
     }
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) {
@@ -170,6 +188,7 @@ async function save() {
     }
     // 保存即触发后台编译，轮询直到有结论
     baseline.value = { language: language.value, code: code.value }
+    editing.value = false
     startBuildPolling()
   } catch (err) {
     message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
@@ -191,6 +210,8 @@ async function remove() {
     code.value = ''
     buildStatus.value = 'idle'
     buildLog.value = ''
+    // 删完回到新建（编辑）模式
+    editing.value = true
   } catch (err) {
     message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
   } finally {
@@ -209,6 +230,7 @@ defineExpose({ load })
         :options="languageOptions"
         size="small"
         style="width: 140px"
+        :disabled="!editing"
       />
       <n-tag v-if="assetId !== null" size="small" :type="buildTagType" :bordered="false">
         {{ buildText }}
@@ -216,6 +238,12 @@ defineExpose({ load })
     </div>
     <div class="toolbar-actions">
       <CopyButton :text="code" />
+      <n-button v-if="editing" size="small" :disabled="assetId === null" @click="cancelEditing">
+        {{ t('codeAssets.cancel') }}
+      </n-button>
+      <n-button v-else size="small" type="primary" @click="startEditing">
+        {{ t('codeAssets.edit') }}
+      </n-button>
       <n-popconfirm @positive-click="remove">
         <template #trigger>
           <n-button size="small" :loading="deleting" :disabled="assetId === null">
@@ -228,7 +256,7 @@ defineExpose({ load })
         size="small"
         type="primary"
         :loading="saving"
-        :disabled="!dirty"
+        :disabled="!editing || !dirty"
         @click="save"
       >
         {{ t('codeAssets.save') }}
@@ -244,7 +272,7 @@ defineExpose({ load })
   >
     <pre class="build-log">{{ buildLog }}</pre>
   </n-alert>
-  <CodeEditor v-model="code" :language="language" :lines="24" />
+  <CodeEditor v-model="code" :language="language" :lines="24" :readonly="!editing" />
 </template>
 
 <style scoped>
