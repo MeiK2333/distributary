@@ -72,6 +72,8 @@
     "source_generator": "Generator",
     "sample": "Sample",
     "pretest": "Pretest",
+    "unverified": "Not validated",
+    "validateFailed": "Validation failed!",
     "actions": "Actions",
     "deleteConfirm": "Delete this test?",
     "deleted": "Deleted",

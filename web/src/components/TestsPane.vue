@@ -11,7 +11,9 @@ import {
   NPopconfirm,
   NPopselect,
   NSwitch,
+  NTooltip,
   useMessage,
+  useThemeVars,
   type DataTableColumns,
   type PaginationProps,
 } from 'naive-ui'
@@ -242,19 +244,95 @@ async function submitForm() {
   }
 }
 
-// 勋章列的绿色对勾（占位实现，后续按状态替换）
-const badgeCell = () =>
+// 勋章列：validator_id 为空表示数据未经过校验（警告黄）；
+// 有 validator 但 verified 为 false 表示校验失败（错误红）
+const themeVars = useThemeVars()
+const badgeCell = (row: TestItem) => {
+  if (row.validator_id == null) {
+    return h(
+      NTooltip,
+      {},
+      {
+        trigger: () => badgeIcon(themeVars.value.warningColor),
+        default: () => t('tests.unverified'),
+      },
+    )
+  }
+  if (!row.verified) {
+    return h(
+      NTooltip,
+      {},
+      {
+        trigger: () => badgeFailIcon(themeVars.value.errorColor),
+        default: () => t('tests.validateFailed'),
+      },
+    )
+  }
+  return null
+}
+
+// 警告图标（感叹号圆圈）
+const badgeIcon = (color: string) =>
   h(
     'svg',
-    { viewBox: '0 0 24 24', width: 16, height: 16, style: 'display: block; color: #18a058' },
+    {
+      viewBox: '0 0 1024 1024',
+      width: 16,
+      height: 16,
+      style: 'display: block;',
+    },
     () => [
       h('path', {
-        d: 'M20 6L9 17l-5-5',
+        d: 'M12.8 512c0 275.2512 223.9488 499.2 499.2 499.2s499.2-223.9488 499.2-499.2a502.1184 502.1184 0 0 0-282.88-449.9968 38.4 38.4 0 1 0-33.28 69.2224A424.96 424.96 0 0 1 934.4 512c0 232.9088-189.4912 422.4-422.4 422.4S89.6 744.9088 89.6 512 279.0912 89.6 512 89.6a38.4 38.4 0 0 0 0-76.8C236.7488 12.8 12.8 236.7488 12.8 512z',
+        fill: color,
+      }),
+      h('path', {
+        d: 'M512 750.3872m-51.2 0a51.2 51.2 0 1 0 102.4 0 51.2 51.2 0 1 0-102.4 0Z',
+        fill: color,
+      }),
+      h('path', {
+        d: 'M512 568.0128a38.4 38.4 0 0 0 38.4-38.4v-307.2a38.4 38.4 0 0 0-76.8 0v307.2c0 21.1968 17.2032 38.4 38.4 38.4z',
+        fill: color,
+      }),
+    ],
+  )
+
+// 失败图标（描边圆圈 + 加粗叉号）
+const badgeFailIcon = (color: string) =>
+  h(
+    'svg',
+    {
+      viewBox: '0 0 1024 1024',
+      width: 16,
+      height: 16,
+      style: 'display: block;',
+    },
+    () => [
+      h('circle', {
+        cx: 512,
+        cy: 512,
+        r: 440,
         fill: 'none',
-        stroke: 'currentColor',
-        'stroke-width': '3',
+        stroke: color,
+        'stroke-width': 72,
+      }),
+      h('line', {
+        x1: 335,
+        y1: 335,
+        x2: 689,
+        y2: 689,
+        stroke: color,
+        'stroke-width': 110,
         'stroke-linecap': 'round',
-        'stroke-linejoin': 'round',
+      }),
+      h('line', {
+        x1: 689,
+        y1: 335,
+        x2: 335,
+        y2: 689,
+        stroke: color,
+        'stroke-width': 110,
+        'stroke-linecap': 'round',
       }),
     ],
   )

@@ -72,6 +72,8 @@
     "source_generator": "Generator",
     "sample": "样例",
     "pretest": "Pretest",
+    "unverified": "数据未校验",
+    "validateFailed": "数据校验失败！",
     "actions": "操作",
     "deleteConfirm": "确定删除该测试点吗？",
     "deleted": "已删除",
