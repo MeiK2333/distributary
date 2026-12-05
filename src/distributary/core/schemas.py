@@ -164,6 +164,7 @@ class CodeAssetUpdate(BaseModel):
 # Solver 比其他代码资源多一个 standard 字段
 class SolverOut(CodeAssetOut):
     standard: bool
+    expected: str
 
 
 class SolverPage(BaseModel):
@@ -175,10 +176,12 @@ class SolverPage(BaseModel):
 
 class SolverCreate(CodeAssetCreate):
     standard: bool = False
+    expected: str = "AC"
 
 
 class SolverUpdate(CodeAssetUpdate):
     standard: bool | None = None
+    expected: str | None = None
 
 
 # ---- Generator 执行：结果只落在本地目录（.in 文件 + result.json），不进库 ----

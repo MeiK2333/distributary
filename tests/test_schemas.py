@@ -17,6 +17,7 @@ def test_solver_out_reads_standard() -> None:
         created_at=now,
         updated_at=now,
         standard=True,
+        expected="AC",
     )
     out = SolverOut.model_validate(row)
     assert out.standard is True

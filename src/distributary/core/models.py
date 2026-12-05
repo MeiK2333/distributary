@@ -107,6 +107,7 @@ class Solver(CompileResultMixin, TimestampMixin, Base):
         ForeignKey("problems.id", ondelete="CASCADE"), index=True
     )
     standard: Mapped[bool] = mapped_column(default=False)
+    expected: Mapped[str] = mapped_column(String(32), default="AC")
 
 
 class Checker(CompileResultMixin, TimestampMixin, Base):
