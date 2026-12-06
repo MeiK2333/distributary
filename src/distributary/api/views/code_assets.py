@@ -20,7 +20,7 @@ from distributary.core.models import (
     User,
     Validator,
 )
-from distributary.core.paths import validator_dir
+from distributary.core.paths import generator_dir, validator_dir
 from distributary.core.schemas import (
     CodeAssetCreate,
     CodeAssetOut,
@@ -60,6 +60,16 @@ def reset_test_stages(
         values |= {"checked": None, "checker_id": None}
     if values:
         db.execute(update(Test).where(Test.problem_id == problem_id).values(**values))
+
+
+def _delete_generator_files(generator: Generator) -> None:
+    """删除 generator 后清掉它的生成结果目录；库行已提交，失败只记日志。"""
+    directory = generator_dir(generator.problem_id, generator.id)
+    try:
+        if directory.is_dir():
+            shutil.rmtree(directory)
+    except OSError as exc:
+        logger.warning(f"清理 generator {generator.id} 的生成结果失败：{exc}")
 
 
 def _delete_validator_files(validator: Validator) -> None:
@@ -314,6 +324,7 @@ router.include_router(
     _make_router(
         "generator",
         Generator,
+        on_delete=_delete_generator_files,
         single_per_problem=True,
     )
 )

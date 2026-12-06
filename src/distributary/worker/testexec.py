@@ -1,6 +1,7 @@
 import json
 import os
 import tempfile
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -31,12 +32,13 @@ from distributary.worker.sandbox import get_river
 # testlib 的 validator 失败退出码（复用 validator.py 的约定）：仅用于文档说明
 
 
-def execute(test_id: int) -> None:
+def execute(test_id: int, *, on_fields: Callable[[dict], None] | None = None) -> None:
     """对一个测试点执行「校验 → 求解 → 判定」，唯一的产物是 tests 表的字段。
 
     每步通过时同时回写对应的来源外键（validator_id / solver_id / checker_id）；
     失败时保留本次尝试到的外键（外键 + false 即失败信号），未执行到的步骤不动；
-    不落任何结果文件。
+    不落任何结果文件。on_fields 在每个节点结论落库时同步收到同一份字段快照
+    （供 Generator 生成流程转发到自己的进度事件），异常时调用方自行兜底。
     """
     with SessionLocal() as db:
         test = db.get(Test, test_id)
@@ -44,6 +46,7 @@ def execute(test_id: int) -> None:
             logger.info(f"test {test_id} 已删除，跳过执行")
             return
         problem = db.get(Problem, test.problem_id)
+        # validator 可选：缺失时跳过校验阶段（validated 保持 NULL），仍求解 / 判定
         validator = db.scalar(
             select(Validator).where(Validator.problem_id == test.problem_id)
         )
@@ -58,7 +61,6 @@ def execute(test_id: int) -> None:
         snapshot = None
         if (
             problem is not None
-            and validator is not None
             and solver is not None
             and (problem.mode != "special" or checker is not None)
         ):
@@ -69,7 +71,7 @@ def execute(test_id: int) -> None:
         return
     try:
         # 每步的结论由 _pipeline 内部即时写库，这里只兜异常
-        _pipeline(snapshot)
+        _pipeline(snapshot, on_fields)
     except Exception:
         logger.exception(f"test {test_id} 执行失败")
         # 进度未知：不动库里已有的结论，避免写出错误状态
@@ -98,18 +100,20 @@ def _conclusion(
 def _snapshot(
     test: Test,
     problem: Problem,
-    validator: Validator,
+    validator: Validator | None,
     solver: Solver,
     checker: Checker | None,
 ) -> dict | None:
-    """收集执行所需的最小信息；资源未编译时返回 None。"""
-    if not (validator.compiled and solver.compiled):
+    """收集执行所需的最小信息；资源未编译时返回 None（validator 可缺失）。"""
+    if validator is not None and not validator.compiled:
+        return None
+    if not solver.compiled:
         return None
     if checker is not None and not checker.compiled:
         return None
     return {
         "test_id": test.id,
-        "validator_id": validator.id,
+        "validator_id": validator.id if validator else None,
         "solver_id": solver.id,
         "checker_id": checker.id if checker else None,
         "in_path": Path(test.in_path),
@@ -117,44 +121,51 @@ def _snapshot(
         "special": problem.mode == "special",
         "time_limit_ms": problem.time_limit,
         "memory_limit_kib": problem.memory_limit,
-        "validator": (validator.language, validator.code),
+        "validator": (validator.language, validator.code) if validator else None,
         "solver": (solver.language, solver.code),
         "checker": (checker.language, checker.code) if checker else None,
     }
 
 
-def _pipeline(snapshot: dict) -> dict:
+def _pipeline(snapshot: dict, on_fields: Callable[[dict], None] | None = None) -> dict:
     """逐级短路执行；每步结束立即把该步的结论与来源外键写库。"""
-    # 每个资产用自己的语言对应的 River（rootfs），不能共用 validator 的
-    river = get_river(LANGUAGES[snapshot["validator"][0]].key)
+    # 每个资产用自己的语言对应的 River（rootfs），不能共用其他资产的
+    if snapshot["validator"] is not None:
+        river = get_river(LANGUAGES[snapshot["validator"][0]].key)
+    else:
+        river = get_river(LANGUAGES[snapshot["solver"][0]].key)
     limits = _problem_limits(snapshot)
     in_path: Path = snapshot["in_path"]
     test_id: int = snapshot["test_id"]
     # 标准赛制没有 checker，checker_id 保持 None
     checked_id = snapshot["checker_id"] if snapshot["special"] else None
 
-    # 1. 校验输入：exit 0 即合法，否则（含 validator 自身故障）一律视为未通过
-    vprog = _acquire(river, snapshot["validator"])
-    try:
-        v_result = run(river, vprog, in_path, limits=limits)
-    finally:
-        release(vprog)
-    if v_result.exit_code != 0:
-        # validator 试过但没通过：保留外键作为失败信号，后续步骤不执行
-        _write_result(
-            test_id,
-            _conclusion(False, snapshot["validator_id"], None, None, None, None),
-        )
-        return
-    # validator 通过的结论在库里要等 solver 一起写，事件这里先单独发一段，前端能实时看到第一节点变绿
-    events.publish(
-        "test",
-        test_id,
-        "progress",
-        {"validated": True, "validator_id": snapshot["validator_id"]},
-    )
+    # 1. 校验输入：exit 0 即合法，否则（含 validator 自身故障）一律视为未通过；
+    # validator 缺失时跳过本阶段（validated 保持 NULL = 未校验）
+    if snapshot["validator"] is not None:
+        vprog = _acquire(river, snapshot["validator"])
+        try:
+            v_result = run(river, vprog, in_path, limits=limits)
+        finally:
+            release(vprog)
+        if v_result.exit_code != 0:
+            # validator 试过但没通过：保留外键作为失败信号，后续步骤不执行
+            _write_result(
+                test_id,
+                _conclusion(False, snapshot["validator_id"], None, None, None, None),
+                on_fields,
+            )
+            return
+        # validator 通过的结论在库里要等 solver 一起写，事件这里先单独发一段，前端能实时看到第一节点变绿
+        validated_fields = {
+            "validated": True,
+            "validator_id": snapshot["validator_id"],
+        }
+        _emit(validated_fields, on_fields)
+        events.publish("test", test_id, "progress", validated_fields)
 
-    # 2. 标程求解：非 AC（TLE / MLE / RE / OLE）即未通过
+    # 2. 标程求解：非 AC（TLE / MLE / RE / OLE）即未通过；validated 只有校验过才写 True
+    validated = True if snapshot["validator_id"] is not None else None
     sriver = get_river(LANGUAGES[snapshot["solver"][0]].key)
     sprog = _acquire(sriver, snapshot["solver"])
     try:
@@ -164,20 +175,27 @@ def _pipeline(snapshot: dict) -> dict:
             _write_result(
                 test_id,
                 _conclusion(
-                    True,
+                    validated,
                     snapshot["validator_id"],
                     False,
                     snapshot["solver_id"],
                     None,
                     None,
                 ),
+                on_fields,
             )
             return
         _write_result(
             test_id,
             _conclusion(
-                True, snapshot["validator_id"], True, snapshot["solver_id"], None, None
+                validated,
+                snapshot["validator_id"],
+                True,
+                snapshot["solver_id"],
+                None,
+                None,
             ),
+            on_fields,
         )
 
         # 3. 判定：SPJ 走 checker（argv：输入 / 输出 / 标准答案），标准赛制内置宽松比较
@@ -186,9 +204,22 @@ def _pipeline(snapshot: dict) -> dict:
         else:
             expected = snapshot["ans_path"].read_bytes()
             checked = compare(s_result.stdout or b"", expected, strict=False)
-        _write_result(test_id, _conclusion(None, None, None, None, checked, checked_id))
+        _write_result(
+            test_id,
+            _conclusion(None, None, None, None, checked, checked_id),
+            on_fields,
+        )
     finally:
         release(sprog)
+
+
+def _emit(fields: dict, on_fields: Callable[[dict], None] | None) -> None:
+    """把一份结论字段同步交给调用方的回调（Generator 生成流程转发进度用）。"""
+    if on_fields is not None:
+        try:
+            on_fields(fields)
+        except Exception:  # noqa: BLE001 - 回调失败不影响流水线本身
+            logger.opt(exception=True).warning("结论进度回调失败")
 
 
 def _acquire(river: River, asset: tuple[str, str]) -> Program:
@@ -272,7 +303,9 @@ def _problem_limits(snapshot: dict) -> Limits:
     )
 
 
-def _write_result(test_id: int, result: dict) -> None:
+def _write_result(
+    test_id: int, result: dict, on_fields: Callable[[dict], None] | None = None
+) -> None:
     with SessionLocal() as db:
         test = db.get(Test, test_id)
         if test is None:
@@ -284,6 +317,7 @@ def _write_result(test_id: int, result: dict) -> None:
     # 事件只是库字段的镜像，字段名与 tests 表一致，前端按同样的短路语义消费；
     # 写入「checked」非空结论即全程结束，发 done（注意：_conclusion 的键恒全在，要按值判断）
     fields = {key: value for key, value in result.items() if value is not None}
+    _emit(fields, on_fields)
     event = "done" if fields.get("checked") is not None else "progress"
     events.publish("test", test_id, event, fields)
 
@@ -371,9 +405,10 @@ def _run_batch(
 
     每个测试点行内短路（validator 失败不求解，solver 失败不判定），批内不因单点失败中断；
     资产构建失败时整批中止，已执行的行保留结论，未执行到的行保持 NULL（= 未执行）。
+    validator 可缺：缺失时跳过校验阶段（validated 保持 NULL），全部行直接进入求解。
     """
-    if validator is None or solver is None or (special and checker is None):
-        return _batch_blank("error", "validator / solver / checker 资源缺失")
+    if solver is None or (special and checker is None):
+        return _batch_blank("error", "solver / checker 资源缺失")
     limits = Limits(
         wall_time_ms=time_limit_ms,
         cpu_time_ms=time_limit_ms,
@@ -382,40 +417,46 @@ def _run_batch(
     )
     total = len(test_ids)
 
-    # 阶段 0：构建 validator（产物缓存按内容哈希去重，构建只发生一次）
-    try:
-        vriver, vprog = _prepare(validator.language, validator.code)
-    except (RiverError, OSError) as exc:
-        return _batch_blank("error", f"{type(exc).__name__}: {exc}")
-    if isinstance(vprog, BuildFailure):
-        return _build_failed("validator", vprog)
-    events.publish(
-        "test_batch", run_id, "progress", {"stage": "build", "asset": "validator"}
-    )
+    # 阶段 0：构建 validator（产物缓存按内容哈希去重，构建只发生一次）；可缺
+    vriver = vprog = None
+    if validator is not None:
+        try:
+            vriver, vprog = _prepare(validator.language, validator.code)
+        except (RiverError, OSError) as exc:
+            return _batch_blank("error", f"{type(exc).__name__}: {exc}")
+        if isinstance(vprog, BuildFailure):
+            return _build_failed("validator", vprog)
+        events.publish(
+            "test_batch", run_id, "progress", {"stage": "build", "asset": "validator"}
+        )
 
     try:
-        # 阶段 1：校验输入，exit 0 即合法；不合法的行到此短路
+        # 阶段 1：校验输入，exit 0 即合法；不合法的行到此短路；validator 缺失时全部行存活
         alive: list[int] = []
-        for index, test_id in enumerate(test_ids, start=1):
-            test = tests.get(test_id)
-            if test is None:
-                # 提交后、开始前被删掉了：没有可执行的输入，保持 NULL
-                continue
-            ok = _run_stage_validate(
-                run_id,
-                vriver,
-                vprog,
-                limits,
-                index,
-                total,
-                test_id,
-                test[0],
-                validator.id,
-            )
-            if ok:
-                alive.append(test_id)
+        if vprog is not None and validator is not None:
+            for index, test_id in enumerate(test_ids, start=1):
+                test = tests.get(test_id)
+                if test is None:
+                    # 提交后、开始前被删掉了：没有可执行的输入，保持 NULL
+                    continue
+                ok = _run_stage_validate(
+                    run_id,
+                    vriver,
+                    vprog,
+                    limits,
+                    index,
+                    total,
+                    test_id,
+                    test[0],
+                    validator.id,
+                )
+                if ok:
+                    alive.append(test_id)
+        else:
+            alive = [test_id for test_id in test_ids if test_id in tests]
     finally:
-        release(vprog)
+        if vprog is not None:
+            release(vprog)
 
     if not alive:
         return _batch_blank("ok")

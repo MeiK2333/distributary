@@ -210,6 +210,8 @@ class SolverUpdate(CodeAssetUpdate):
 
 
 class GeneratorCaseIn(BaseModel):
+    # 前端按「名称前缀 + 模板 + 数量」渲染后逐行给出；名字与命令行都以提交内容为准
+    name: str = Field(min_length=1, max_length=128)
     # 整条命令行，seed 由用户自己写在里面
     args: str = Field(default="", max_length=4096)
 
@@ -219,19 +221,6 @@ class GeneratorRunCreate(BaseModel):
     cases: list[GeneratorCaseIn]
 
 
-class GeneratorFileOut(BaseModel):
-    index: int
-    size: int
-
-
-class GeneratorRunBrief(BaseModel):
-    run_id: str
-    mtime: datetime
-    completed: bool
-    files: list[GeneratorFileOut]
-    total_bytes: int
-
-
 class GeneratorBuildOut(BaseModel):
     status: str | None = None
     log: str = ""
@@ -239,9 +228,22 @@ class GeneratorBuildOut(BaseModel):
     memory_bytes: int = 0
 
 
-class GeneratorCaseOut(BaseModel):
+# ---- Generator 生成：产出直接入库成 tests 行（source="generator"），run 目录只放
+# params.json（请求参数）与 status.json（批次终态），不落 .in 预览文件 ----
+
+
+class GeneratorRunStartOut(BaseModel):
+    run_id: str
+    # 提交时刻的参数快照，case 的入库名字就是 index 的字符串形式
+    cases: list[GeneratorCaseIn]
+
+
+class GeneratorRunCaseOut(BaseModel):
     index: int
     args: str = ""
+    name: str = ""
+    test_id: int | None = None
+    # 生成阶段单组的结论：ACCEPTED / 各类失败判定 / CONFLICT（重名）/ None（未执行到）
     verdict: str | None = None
     in_size: int = 0
     time_ms: int = 0
@@ -253,21 +255,14 @@ class GeneratorCaseOut(BaseModel):
     stderr: str = ""
 
 
-class GeneratorRunOut(BaseModel):
+class GeneratorRunStatusOut(BaseModel):
     run_id: str
     status: Literal["ok", "failed", "error", "incomplete"]
     error: str = ""
+    # 构建结果与 Validator 执行同构，复用 GeneratorBuildOut
     build: GeneratorBuildOut = Field(default_factory=GeneratorBuildOut)
-    cases: list[GeneratorCaseOut] = Field(default_factory=list)
-    files: list[GeneratorFileOut] = Field(default_factory=list)
-    total_bytes: int = 0
+    cases: list[GeneratorRunCaseOut] = Field(default_factory=list)
     finished_at: datetime | None = None
-
-
-class GeneratorCaseInputOut(BaseModel):
-    input: str
-    truncated: bool
-    size: int
 
 
 # ---- Validator 执行：结果只落在本地目录（result.json），不进库 ----

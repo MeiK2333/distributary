@@ -29,7 +29,12 @@ CHECKER_CODE = (
 class _Session:
     """假库会话：execute_all 的读路径 + _write_result 的逐行回写路径。"""
 
-    def __init__(self, tests: list[SimpleNamespace], mode: str = "standard") -> None:
+    def __init__(
+        self,
+        tests: list[SimpleNamespace],
+        mode: str = "standard",
+        no_validator: bool = False,
+    ) -> None:
         self._problem = SimpleNamespace(
             id=_PROBLEM_ID,
             mode=mode,
@@ -41,12 +46,17 @@ class _Session:
             if mode == "standard"
             else SimpleNamespace(id=3, language="python", code=CHECKER_CODE)
         )
-        self._assets = [
-            SimpleNamespace(id=1, language="python", code=VALIDATOR_CODE),
-            SimpleNamespace(id=2, language="python", code=SOLVER_CODE),
-            checker,
-        ]
+        self._assets = (
+            []
+            if no_validator
+            else [SimpleNamespace(id=1, language="python", code=VALIDATOR_CODE)]
+        )
+        self._assets.append(SimpleNamespace(id=2, language="python", code=SOLVER_CODE))
+        # 标准赛制的 checker 读出来就是 None，也要占一次 scalar 调用
+        self._assets.append(checker)
         self._tests_by_id = {test.id: test for test in tests}
+        self._no_validator = no_validator
+        self._scalar_calls = 0
 
     def __enter__(self) -> Self:
         return self
@@ -60,7 +70,10 @@ class _Session:
         return self._tests_by_id.get(pk)
 
     def scalar(self, _stmt: object) -> Any:
-        # 调用顺序固定：validator → solver → checker
+        # 调用顺序固定：validator → solver → checker；无 validator 时第一次返回 None
+        self._scalar_calls += 1
+        if self._no_validator and self._scalar_calls == 1:
+            return None
         return self._assets.pop(0)
 
     def scalars(self, _stmt: object) -> SimpleNamespace:
@@ -100,10 +113,13 @@ def _run_batch(
     rootfs_dir,
     tests: list[SimpleNamespace],
     mode: str = "standard",
+    no_validator: bool = False,
 ) -> None:
     if not (rootfs_dir / "python").is_dir():
         pytest.skip("rootfs 未构建：python")
-    monkeypatch.setattr(testexec, "SessionLocal", lambda: _Session(tests, mode))
+    monkeypatch.setattr(
+        testexec, "SessionLocal", lambda: _Session(tests, mode, no_validator)
+    )
     directory = _testexec_run_dir(_PROBLEM_ID, _RUN_ID)
     directory.mkdir(parents=True)
     testexec.execute_all(_RUN_ID, _PROBLEM_ID, [test.id for test in tests])
@@ -147,3 +163,22 @@ def test_execute_all_special_mode_checks_via_checker(
     second = tests[1]
     assert second.validated is False
     assert second.checked is None
+
+
+@pytest.mark.sandbox
+def test_execute_all_without_validator_skips_validation(
+    monkeypatch: pytest.MonkeyPatch, rootfs_dir, tmp_path
+) -> None:
+    """无 validator 的批量执行：跳过校验阶段（validated 保持 NULL），仍求解 / 判定。"""
+    tests = _make_tests(tmp_path)
+    _run_batch(monkeypatch, rootfs_dir, tests, no_validator=True)
+
+    first = tests[0]
+    assert first.validated is None
+    assert first.validator_id is None
+    assert first.solved is True
+    assert first.checked is True
+    second = tests[1]
+    assert second.validated is None
+    assert second.solved is True
+    assert second.checked is True

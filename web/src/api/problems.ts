@@ -336,3 +336,62 @@ export function getTestBatchRun(displayId: string, runId: string): Promise<TestB
     `/api/problems/${encodeURIComponent(displayId)}/tests/execute-all/${runId}`,
   )
 }
+
+// ---- Generator 生成：产出直接入库成 tests 行，批次终态在 run 目录的 status.json ----
+
+export interface GeneratorCaseIn {
+  name: string
+  args: string
+}
+
+export interface GeneratorRunStart {
+  run_id: string
+  cases: GeneratorCaseIn[]
+}
+
+export interface GeneratorRunCase {
+  index: number
+  args: string
+  name: string
+  test_id: number | null
+  verdict: string | null
+  in_size: number
+  time_ms: number
+  cpu_time_ms: number
+  memory_bytes: number
+  exit_code: number | null
+  signal: number | null
+  message: string
+  stderr: string
+}
+
+export type GeneratorRunStatus = 'ok' | 'failed' | 'error' | 'incomplete'
+
+export interface GeneratorRun {
+  run_id: string
+  status: GeneratorRunStatus
+  error: string
+  cases: GeneratorRunCase[]
+  finished_at: string | null
+}
+
+export function startGeneratorRun(
+  displayId: string,
+  generatorId: number,
+  cases: GeneratorCaseIn[],
+): Promise<GeneratorRunStart> {
+  return request<GeneratorRunStart>(
+    `/api/problems/${encodeURIComponent(displayId)}/generator/${generatorId}/runs`,
+    { method: 'POST', body: { cases } },
+  )
+}
+
+export function getGeneratorRun(
+  displayId: string,
+  generatorId: number,
+  runId: string,
+): Promise<GeneratorRun> {
+  return request<GeneratorRun>(
+    `/api/problems/${encodeURIComponent(displayId)}/generator/${generatorId}/runs/${runId}`,
+  )
+}

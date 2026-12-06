@@ -24,6 +24,16 @@ class Settings(BaseSettings):
     # 单个附件的大小限制（字节），默认 64 MiB
     attachment_file_size_limit_bytes: int = 64 * 1024 * 1024
 
+    # Generator 执行：单组时限（毫秒）与内存限额（KiB），与题目限额解耦
+    generator_time_limit_ms: int = 10000
+    generator_memory_limit_kib: int = 524288
+    # 单次提交的组数上限
+    generator_run_case_limit: int = 100
+    # 一次生成的输入总量上限（字节），默认 256 MiB
+    generator_run_total_bytes_limit: int = 256 * 1024 * 1024
+    # 生成结果目录的保留期（秒），下次提交时清理过期的
+    generator_run_keep_seconds: int = 3600
+
     # Validator 执行：单个测试点的时限（毫秒）与内存限额（KiB），与题目限额解耦
     validator_time_limit_ms: int = 10000
     validator_memory_limit_kib: int = 524288

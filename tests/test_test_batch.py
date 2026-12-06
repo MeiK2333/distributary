@@ -146,7 +146,7 @@ def test_start_returns_202_and_dispatches(
         assert refreshed.checked is None
 
 
-def test_start_rejects_missing_validator(
+def test_start_allows_missing_validator_but_rejects_uncompiled(
     db: Session,
     seeded: tuple[User, Problem, list[DbTest]],
     task,
@@ -164,11 +164,23 @@ def test_start_rejects_missing_validator(
     db.commit()
     fake = task()
 
+    # validator 缺失：允许执行（跳过校验阶段）
+    out = _start(user, db)
+    assert fake.calls == [([problem.id, out.test_ids], out.run_id)]
+
+    # validator 存在但未编译：仍拒绝
+    db.add(
+        Validator(
+            language="python",
+            code="print(1)",
+            problem_id=problem.id,
+            compiled=False,
+        )
+    )
+    db.commit()
     with pytest.raises(HTTPException) as exc:
         _start(user, db)
-
     assert exc.value.status_code == 400
-    assert fake.calls == []
 
 
 def test_start_rejects_uncompiled_solver(

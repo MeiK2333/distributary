@@ -22,7 +22,12 @@ from distributary.core.models import (
     Validator,
 )
 from distributary.core.models import Test as DbTest
-from distributary.core.paths import RUN_ID_PATTERN, testexec_run_dir, validator_run_dir
+from distributary.core.paths import (
+    RUN_ID_PATTERN,
+    generator_run_dir,
+    testexec_run_dir,
+    validator_run_dir,
+)
 
 router = APIRouter(prefix="/problems/{display_id}", tags=["tasks"])
 
@@ -149,6 +154,34 @@ def _batch_snapshot(db: Session, user: User, display_id: str, run_id: str) -> di
     return {"snapshot": snapshot, "finished": False}
 
 
+def _generator_run_snapshot(
+    db: Session, user: User, display_id: str, generator_id: int, run_id: str
+) -> dict:
+    """一次生成的快照：status.json 已写出即终态；未完成时只带 incomplete。"""
+    problem = _problem_or_404(db, user, display_id)
+    generator = db.scalar(
+        select(Generator).where(
+            Generator.problem_id == problem.id, Generator.id == generator_id
+        )
+    )
+    if generator is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="generator not found")
+    if (
+        not RUN_ID_PATTERN.fullmatch(run_id)
+        or not generator_run_dir(problem.id, generator.id, run_id).is_dir()
+    ):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="run not found")
+    path = generator_run_dir(problem.id, generator.id, run_id) / "status.json"
+    try:
+        snapshot = json.loads(path.read_text(encoding="utf-8"))
+        return {"snapshot": snapshot, "finished": True}
+    except FileNotFoundError:
+        return {
+            "snapshot": {"run_id": run_id, "status": "incomplete"},
+            "finished": False,
+        }
+
+
 def _sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
@@ -234,6 +267,25 @@ def stream_run_events(
     }
     return StreamingResponse(
         _stream("validator_run", run_id, lookup),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.get("/generator/{generator_id}/runs/{run_id}/events")
+def stream_generator_run_events(
+    display_id: str,
+    generator_id: int,
+    run_id: str,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> StreamingResponse:
+    lookup = {
+        "fn": _generator_run_snapshot,
+        "args": (db, user, display_id, generator_id, run_id),
+    }
+    return StreamingResponse(
+        _stream("generator_run", run_id, lookup),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )

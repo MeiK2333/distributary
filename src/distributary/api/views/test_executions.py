@@ -45,15 +45,18 @@ def _get_problem_or_404(db: Session, user: User, display_id: str) -> Problem:
 
 def _ensure_executable(
     db: Session, problem: Problem
-) -> tuple[Validator, Solver, Checker | None]:
-    """单点 / 批量执行共用的前置条件：validator / 标程 solver（SPJ 另加 checker）已编译。"""
+) -> tuple[Validator | None, Solver, Checker | None]:
+    """单点 / 批量执行共用的前置条件：validator 可缺（缺了跳过校验阶段），
+    配置了就必须已编译；标程 solver（SPJ 另加 checker）必须已编译。"""
     validator = db.scalar(select(Validator).where(Validator.problem_id == problem.id))
     solver = db.scalar(
         select(Solver).where(Solver.problem_id == problem.id, Solver.standard.is_(True))
     )
     checker = db.scalar(select(Checker).where(Checker.problem_id == problem.id))
-    if validator is None or not validator.compiled:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="no compiled validator")
+    if validator is not None and not validator.compiled:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, detail="validator not compiled"
+        )
     if solver is None or not solver.compiled:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, detail="no compiled standard solver"

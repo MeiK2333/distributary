@@ -34,6 +34,8 @@ import { ApiError } from '@/api/request'
 import { streamSse } from '@/api/sse'
 import { useAuthModalStore } from '@/stores/authModal'
 import TestContentModal from '@/components/TestContentModal.vue'
+import GeneratorRunModal from '@/components/GeneratorRunModal.vue'
+import type { CodeAssetItem } from '@/api/problems'
 
 const props = defineProps<{
   displayId: string
@@ -166,13 +168,14 @@ const playIcon = () => h('svg', iconProps, [h('path', { d: 'M7 4l13 8-13 8z' })]
 const validatorOk = ref(false)
 const solverOk = ref(false)
 const checkerOk = ref(false)
+// Generator 的存在与编译状态单独记：不存在时走「跳转 tab」而不是禁用
+const generatorAsset = ref<CodeAssetItem | null>(null)
 
-async function fetchSingle(kind: 'validator' | 'checker'): Promise<boolean> {
+async function fetchAsset(kind: 'generator' | 'validator' | 'checker'): Promise<CodeAssetItem | null> {
   try {
-    const asset = await getSingleCodeAsset(props.displayId, kind)
-    return asset.compiled
+    return await getSingleCodeAsset(props.displayId, kind)
   } catch (err) {
-    if (err instanceof ApiError && err.status === 404) return false
+    if (err instanceof ApiError && err.status === 404) return null
     throw err
   }
 }
@@ -190,13 +193,15 @@ async function hasCompiledStandardSolver(): Promise<boolean> {
 async function loadReadiness() {
   if (!props.displayId) return
   try {
-    const [validator, checker, solver] = await Promise.all([
-      fetchSingle('validator'),
-      fetchSingle('checker'),
+    const [generator, validator, checker, solver] = await Promise.all([
+      fetchAsset('generator'),
+      fetchAsset('validator'),
+      fetchAsset('checker'),
       hasCompiledStandardSolver(),
     ])
-    validatorOk.value = validator
-    checkerOk.value = checker
+    generatorAsset.value = generator
+    validatorOk.value = validator !== null && validator.compiled
+    checkerOk.value = checker !== null && checker.compiled
     solverOk.value = solver
   } catch {
     // 拉取失败时保持全部 false（按钮禁用），不阻断列表本身
@@ -204,7 +209,16 @@ async function loadReadiness() {
 }
 
 const runDisabledReason = computed<string | null>(() => {
-  if (!validatorOk.value) return t('tests.noValidator')
+  // validator 可缺：缺失（或未编译）时跳过校验阶段，时间线上用黄色标记
+  if (!solverOk.value) return t('tests.noStandardSolver')
+  if (props.mode === 'special' && !checkerOk.value) return t('tests.noChecker')
+  return null
+})
+
+// Generator 生成的门槛：validator 不要求（缺失时跳过校验阶段）
+const genDisabledReason = computed<string | null>(() => {
+  if (generatorAsset.value === null) return t('tests.genNoGenerator')
+  if (!generatorAsset.value.compiled) return t('tests.genNotCompiled')
   if (!solverOk.value) return t('tests.noStandardSolver')
   if (props.mode === 'special' && !checkerOk.value) return t('tests.noChecker')
   return null
@@ -221,8 +235,14 @@ let pollTimer: ReturnType<typeof setInterval> | null = null
 // SSE 订阅的取消句柄；建立失败时回退到旧轮询
 let subscribeAbort: AbortController | null = null
 
-// 流程是否已结束：走到的每一步都有结论（非 NULL），短路步之后的不要求
+// 流程是否已结束：走到的每一步都有结论（非 NULL），短路步之后的不要求；
+// validator 未配置时跳过校验节点，从 solved 开始判定
 function pipelineDone(row: TestItem): boolean {
+  if (!validatorOk.value) {
+    if (row.solved === null) return false
+    if (!row.solved) return true
+    return row.checked !== null
+  }
   if (row.validated === null) return false
   if (!row.validated) return true
   if (row.solved === null) return false
@@ -614,6 +634,15 @@ function actionsCell(row: TestItem) {
   ])
 }
 
+// ---- Generator 生成：未配置 Generator 时跳转 tab，配置了则弹出生成模态框 ----
+
+const showGenRun = ref(false)
+
+function onGeneratorSaved() {
+  load()
+  emit('changed')
+}
+
 // ---- 新增测试点 ----
 
 const addOptions = computed(() => [
@@ -629,7 +658,14 @@ function onAddSelect(key: string | number) {
     // zip 上传尚未实现
     message.info(t('tests.uploadTodo'))
   } else if (key === 'generator') {
-    emit('goto', 'generator')
+    if (generatorAsset.value === null) {
+      // 没配 Generator：跳去 Generator tab，与历史行为一致
+      emit('goto', 'generator')
+    } else if (genDisabledReason.value !== null) {
+      message.warning(genDisabledReason.value)
+    } else {
+      showGenRun.value = true
+    }
   }
 }
 
@@ -686,14 +722,22 @@ const timelineCell = (row: TestItem) => {
       : value
         ? themeVars.value.successColor
         : themeVars.value.errorColor
-  // 正在执行的节点 = 第一个还是 NULL 的步骤；仅当该行有执行在跑时才闪烁
+  // validator 未配置时该节点固定黄色 = 跳过（后端会跳过校验阶段，validated 保持 NULL）
+  const validatorSkipped = !validatorOk.value
+  const colorAt = (index: number, value: boolean | null) =>
+    index === 0 && validatorSkipped ? themeVars.value.warningColor : colorOf(value)
+  const statusAt = (index: number, value: boolean | null) =>
+    index === 0 && validatorSkipped ? t('tests.validatorSkipped') : statusOf(value)
+  // 正在执行的节点 = 第一个还是 NULL 的步骤；仅当该行有执行在跑时才闪烁；
+  // validator 被跳过时它不算「待执行」，从求解节点开始闪烁
   const running = runningIds.value.has(row.id) && nodes.some((node) => node.value === null)
   const isRunning = (index: number) => {
     if (!running) return false
+    if (index === 0 && validatorSkipped) return false
     const node = nodes[index]
     if (node === undefined || node.value !== null) return false
     const prev = index > 0 ? nodes[index - 1] : undefined
-    return prev === undefined || prev.value !== null
+    return prev === undefined || prev.value !== null || (index === 1 && validatorSkipped)
   }
   return h(
     'div',
@@ -713,11 +757,13 @@ const timelineCell = (row: TestItem) => {
                 borderRadius: '50%',
                 display: 'block',
                 flexShrink: '0',
-                backgroundColor: runningNow ? themeVars.value.warningColor : colorOf(node.value),
+                backgroundColor: runningNow
+                  ? themeVars.value.warningColor
+                  : colorAt(index, node.value),
               },
             }),
           default: () =>
-            `${node.label}：${runningNow ? t('tests.stageRunning') : statusOf(node.value)}`,
+            `${node.label}：${runningNow ? t('tests.stageRunning') : statusAt(index, node.value)}`,
         },
       )
       const line =
@@ -913,6 +959,13 @@ const pagination = computed<PaginationProps>(() => ({
     :display-id="displayId"
     :test="viewBox"
     @saved="onSaved"
+  />
+  <generator-run-modal
+    v-if="generatorAsset !== null"
+    v-model:show="showGenRun"
+    :display-id="displayId"
+    :generator="generatorAsset"
+    @saved="onGeneratorSaved"
   />
 </template>
 

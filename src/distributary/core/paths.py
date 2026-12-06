@@ -22,6 +22,21 @@ def validator_run_dir(problem_id: int, validator_id: int, run_id: str) -> Path:
     return validator_dir(problem_id, validator_id) / run_id
 
 
+def generator_dir(problem_id: int, generator_id: int) -> Path:
+    """某个 generator 的全部生成结果：<testdata_dir>/<problem_id>/generator/<generator_id>/。"""
+    return (
+        Path(settings.testdata_dir).expanduser()
+        / str(problem_id)
+        / "generator"
+        / str(generator_id)
+    )
+
+
+def generator_run_dir(problem_id: int, generator_id: int, run_id: str) -> Path:
+    """一次生成的结果目录，run_id 必须是 uuid4().hex。"""
+    return generator_dir(problem_id, generator_id) / run_id
+
+
 def testexec_dir(problem_id: int) -> Path:
     """某个题目的全部批量执行结果：<testdata_dir>/<problem_id>/testexec/。"""
     return Path(settings.testdata_dir).expanduser() / str(problem_id) / "testexec"
