@@ -6,10 +6,7 @@ export function problemPackagePath(displayId: string): string {
 }
 
 /** 按指定平台格式下载整题 zip 并触发浏览器保存（fetch + blob，自动带 JWT）。 */
-export async function downloadProblemPackage(
-  displayId: string,
-  format: string,
-): Promise<void> {
+export async function downloadProblemPackage(displayId: string, format: string): Promise<void> {
   const path = `/api/problems/${encodeURIComponent(displayId)}/export?format=${encodeURIComponent(format)}`
   const response = await fetch(path, {
     headers: getToken() ? { Authorization: `Bearer ${getToken()}` } : {},

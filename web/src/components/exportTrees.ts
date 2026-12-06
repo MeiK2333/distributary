@@ -38,14 +38,7 @@ export const exportTrees: Record<string, string[]> = {
     '│   └── std.cpp',
     '└── check.cpp',
   ],
-  qduoj: [
-    '1/',
-    '├── problem.json',
-    '└── testcase/',
-    '    ├── 1.in',
-    '    ├── 1.out',
-    '    └── …',
-  ],
+  qduoj: ['1/', '├── problem.json', '└── testcase/', '    ├── 1.in', '    ├── 1.out', '    └── …'],
   hydro: [
     './',
     '├── problem.yaml',
@@ -79,15 +72,7 @@ export const exportTrees: Record<string, string[]> = {
     '├── chk.cpp',
     '└── val.cpp',
   ],
-  loj: [
-    './',
-    '├── data.yml',
-    '├── 1.in',
-    '├── 1.ans',
-    '├── 2.in',
-    '├── 2.ans',
-    '└── spj_cpp.cpp',
-  ],
+  loj: ['./', '├── data.yml', '├── 1.in', '├── 1.ans', '├── 2.in', '├── 2.ans', '└── spj_cpp.cpp'],
   icpc: [
     './',
     '├── problem.yaml',
@@ -108,10 +93,7 @@ export const exportTrees: Record<string, string[]> = {
     '└── attachments/',
     '    └── img.png',
   ],
-  hustoj: [
-    './',
-    '└── fps.xml',
-  ],
+  hustoj: ['./', '└── fps.xml'],
   vijos: [
     './',
     '├── config.yaml',

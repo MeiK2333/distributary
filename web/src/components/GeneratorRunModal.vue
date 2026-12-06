@@ -157,7 +157,11 @@ const timelineCell = (row: RunGroup) => {
     { label: t('problem.tab_checker'), value: state?.checked ?? null },
   ]
   const statusOf = (value: boolean | null) =>
-    value === null ? t('tests.stagePending') : value ? t('tests.stagePassed') : t('tests.stageFailed')
+    value === null
+      ? t('tests.stagePending')
+      : value
+        ? t('tests.stagePassed')
+        : t('tests.stageFailed')
   const colorOf = (value: boolean | null) =>
     value === null
       ? themeVars.value.dividerColor
@@ -305,7 +309,11 @@ function startSubscription(generatorId: number, runId: string) {
     const index = typeof payload.index === 'number' ? payload.index : null
     if (index !== null) {
       const state = caseStates.value[index] ?? {}
-      if (payload.stage === 'pipeline' && typeof payload.fields === 'object' && payload.fields !== null) {
+      if (
+        payload.stage === 'pipeline' &&
+        typeof payload.fields === 'object' &&
+        payload.fields !== null
+      ) {
         Object.assign(state, payload.fields)
       } else if (typeof payload.verdict !== 'undefined') {
         state.verdict = payload.verdict as string | null

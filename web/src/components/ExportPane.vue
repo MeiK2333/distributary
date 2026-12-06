@@ -39,7 +39,10 @@ const icons = import.meta.glob<string>('@/assets/platforms/*.{svg,png,ico}', {
 
 const iconUrls = Object.fromEntries(
   Object.entries(icons).map(([path, url]) => [
-    path.split('/').pop()!.replace(/\.(svg|png|ico)$/, ''),
+    path
+      .split('/')
+      .pop()!
+      .replace(/\.(svg|png|ico)$/, ''),
     url,
   ]),
 )

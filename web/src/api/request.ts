@@ -62,8 +62,7 @@ export async function request<T = unknown>(path: string, options: RequestOptions
   const response = await fetch(url, {
     method,
     headers,
-    body:
-      body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
+    body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
   })
 
   if (!response.ok) {

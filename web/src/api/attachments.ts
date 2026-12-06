@@ -35,10 +35,7 @@ export function attachmentDownloadPath(displayId: string, name: string): string 
 }
 
 /** 下载附件内容并触发浏览器保存（fetch + blob，自动带 JWT）。 */
-export async function downloadAttachment(
-  displayId: string,
-  item: AttachmentItem,
-): Promise<void> {
+export async function downloadAttachment(displayId: string, item: AttachmentItem): Promise<void> {
   const response = await fetch(attachmentDownloadPath(displayId, item.name), {
     headers: getToken() ? { Authorization: `Bearer ${getToken()}` } : {},
   })

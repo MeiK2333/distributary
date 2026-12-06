@@ -63,9 +63,7 @@ function rebuild(fileList: UploadFileInfo[]) {
     input: inputs.get(stem) ?? new File([], stem),
     output: outputs.get(stem) ?? new File([], stem),
     status: inputs.has(stem) && outputs.has(stem) ? 'pending' : 'failed',
-    error: inputs.has(stem)
-      ? t('tests.uploadMissingAns')
-      : t('tests.uploadMissingIn'),
+    error: inputs.has(stem) ? t('tests.uploadMissingAns') : t('tests.uploadMissingIn'),
   }))
   unpaired.value = stray
 }

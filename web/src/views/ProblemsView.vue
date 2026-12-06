@@ -19,12 +19,7 @@ import {
   type PaginationProps,
 } from 'naive-ui'
 import { useRouter } from 'vue-router'
-import {
-  createProblem,
-  deleteProblem,
-  listProblems,
-  type ProblemBrief,
-} from '@/api/problems'
+import { createProblem, deleteProblem, listProblems, type ProblemBrief } from '@/api/problems'
 import { ApiError } from '@/api/request'
 import { useAuthModalStore } from '@/stores/authModal'
 
@@ -150,33 +145,49 @@ const columns = computed<DataTableColumns<ProblemBrief>>(() => [
       })
       const text = `${row.testdata_passed} / ${row.testdata_count}`
       const allPassed = row.testdata_count > 0 && row.testdata_passed === row.testdata_count
-      return h(
-        NTooltip,
-        null,
-        {
-          trigger: () =>
-            h(
-              NA,
-              {
-                href: route.href,
-                // 左键走路由跳转，不整页刷新；保留 href 以便中键 / 新标签打开
-                onClick: (e: MouseEvent) => {
-                  e.preventDefault()
-                  router.push(route)
-                },
-                style: `text-decoration: none; color: ${allPassed ? '#18a058' : '#d03050'}`,
+      return h(NTooltip, null, {
+        trigger: () =>
+          h(
+            NA,
+            {
+              href: route.href,
+              // 左键走路由跳转，不整页刷新；保留 href 以便中键 / 新标签打开
+              onClick: (e: MouseEvent) => {
+                e.preventDefault()
+                router.push(route)
               },
-              () => [allPassed ? checkIcon() : crossIcon(), ' ', text],
-            ),
-          default: () => t('problems.testdataTip'),
-        },
-      )
+              style: `text-decoration: none; color: ${allPassed ? '#18a058' : '#d03050'}`,
+            },
+            () => [allPassed ? checkIcon() : crossIcon(), ' ', text],
+          ),
+        default: () => t('problems.testdataTip'),
+      })
     },
   },
-  { title: t('problems.generator'), key: 'generator', width: 100, render: flagRender('generator', 'generator') },
-  { title: t('problems.validator'), key: 'validator', width: 100, render: flagRender('validator', 'validator') },
-  { title: t('problems.solver'), key: 'solver', width: 100, render: flagRender('solver', 'solver') },
-  { title: t('problems.checker'), key: 'checker', width: 100, render: flagRender('checker', 'checker') },
+  {
+    title: t('problems.generator'),
+    key: 'generator',
+    width: 100,
+    render: flagRender('generator', 'generator'),
+  },
+  {
+    title: t('problems.validator'),
+    key: 'validator',
+    width: 100,
+    render: flagRender('validator', 'validator'),
+  },
+  {
+    title: t('problems.solver'),
+    key: 'solver',
+    width: 100,
+    render: flagRender('solver', 'solver'),
+  },
+  {
+    title: t('problems.checker'),
+    key: 'checker',
+    width: 100,
+    render: flagRender('checker', 'checker'),
+  },
   {
     title: t('problems.actions'),
     key: 'actions',
@@ -305,12 +316,7 @@ const pagination = computed<PaginationProps>(() => ({
       remote
     />
   </n-space>
-  <n-modal
-    v-model:show="showCreate"
-    preset="card"
-    :title="t('problems.add')"
-    style="width: 480px"
-  >
+  <n-modal v-model:show="showCreate" preset="card" :title="t('problems.add')" style="width: 480px">
     <n-form ref="formRef" :model="form" :rules="rules" label-placement="top">
       <n-form-item :label="t('problems.displayId')" path="display_id">
         <n-input v-model:value="form.display_id" :placeholder="t('problems.displayIdPattern')" />

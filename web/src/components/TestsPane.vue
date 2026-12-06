@@ -172,7 +172,9 @@ const checkerOk = ref(false)
 // Generator 的存在与编译状态单独记：不存在时走「跳转 tab」而不是禁用
 const generatorAsset = ref<CodeAssetItem | null>(null)
 
-async function fetchAsset(kind: 'generator' | 'validator' | 'checker'): Promise<CodeAssetItem | null> {
+async function fetchAsset(
+  kind: 'generator' | 'validator' | 'checker',
+): Promise<CodeAssetItem | null> {
   try {
     return await getSingleCodeAsset(props.displayId, kind)
   } catch (err) {

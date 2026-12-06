@@ -188,8 +188,7 @@ function iconButton(
   )
 }
 
-const downloadIcon =
-  '<path d="M12 3v12" /><path d="m7 11 5 5 5-5" /><path d="M5 21h14" />'
+const downloadIcon = '<path d="M12 3v12" /><path d="m7 11 5 5 5-5" /><path d="M5 21h14" />'
 const trashIcon =
   '<path d="M3 6h18" /><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6" /><path d="M14 11v6" />'
 
@@ -231,11 +230,7 @@ const columns = computed<DataTableColumns<AttachmentItem>>(() => [
     width: 120,
     render: (row) =>
       h('div', { class: 'row-actions' }, [
-        iconButton(
-          downloadIcon,
-          { title: t('attachment.download') },
-          () => download(row),
-        ),
+        iconButton(downloadIcon, { title: t('attachment.download') }, () => download(row)),
         // 复制进题面的 markdown（图片 ![]()、其余 []()）
         h(CopyButton, { text: attachmentMarkdown(row) }),
         // 删除按钮的点击交给 Popconfirm 的 trigger
@@ -243,8 +238,7 @@ const columns = computed<DataTableColumns<AttachmentItem>>(() => [
           NPopconfirm,
           { onPositiveClick: () => removeItem(row) },
           {
-            trigger: () =>
-              iconButton(trashIcon, { title: t('attachment.delete'), type: 'error' }),
+            trigger: () => iconButton(trashIcon, { title: t('attachment.delete'), type: 'error' }),
             default: () => t('attachment.deleteConfirm'),
           },
         ),
@@ -308,12 +302,7 @@ load()
       :title="t('attachment.uploadTitle')"
       @update:show="(value: boolean) => (showUpload = value)"
     >
-      <n-upload
-        multiple
-        :default-upload="false"
-        :show-file-list="false"
-        @update:file-list="onPick"
-      >
+      <n-upload multiple :default-upload="false" :show-file-list="false" @update:file-list="onPick">
         <n-button>{{ t('attachment.uploadChoose') }}</n-button>
       </n-upload>
       <n-data-table
