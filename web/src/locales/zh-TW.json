@@ -101,10 +101,10 @@
     "stageFailed": "未通過",
     "stageRunning": "執行中…",
     "runConfirm": "確定評測該測試點？",
-    "runAll": "全部執行",
+    "runAll": "全部評測",
     "runAllConfirm": "確定評測全部測試點？",
     "runAllBusy": "目前有測試點正在執行",
-    "batchDone": "全部測試點執行完成",
+    "batchDone": "全部測試點評測完成",
     "batchFailed": "批量執行未完成，部分結果可能缺失",
     "batchTimeout": "批量執行等待超時，任務可能在後台仍在執行，稍後重新整理查看結果"
   },

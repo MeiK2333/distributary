@@ -101,10 +101,10 @@
     "stageFailed": "Failed",
     "stageRunning": "Running…",
     "runConfirm": "Judge this test?",
-    "runAll": "Run all",
+    "runAll": "Judge all",
     "runAllConfirm": "Judge all tests?",
     "runAllBusy": "A test is currently running",
-    "batchDone": "All tests finished",
+    "batchDone": "All tests judged",
     "batchFailed": "Batch execution did not finish; some results may be missing",
     "batchTimeout": "Batch execution timed out; the task may still be running in the background, refresh later to check"
   },
