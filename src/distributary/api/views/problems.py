@@ -1,10 +1,10 @@
-import logging
 import shutil
 from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from loguru import logger
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -26,7 +26,6 @@ from distributary.core.schemas import (
 )
 
 router = APIRouter(prefix="/problems", tags=["problems"])
-logger = logging.getLogger(__name__)
 
 
 def _display_id_exists(db: Session, user: User, display_id: str) -> bool:
@@ -263,7 +262,7 @@ def delete_test(
     try:
         _unlink_test_files([test])
     except OSError as exc:
-        logger.warning("清理测试点 %s 的文件失败：%s", test.id, exc)
+        logger.warning(f"清理测试点 {test.id} 的文件失败：{exc}")
 
 
 @router.get("/{display_id}", response_model=ProblemOut)
@@ -316,4 +315,4 @@ def delete_problem(
         if directory.is_dir():
             shutil.rmtree(directory)
     except OSError as exc:
-        logger.warning("清理题目 %s 的测试数据失败：%s", display_id, exc)
+        logger.warning(f"清理题目 {display_id} 的测试数据失败：{exc}")

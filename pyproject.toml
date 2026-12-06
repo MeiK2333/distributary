@@ -11,6 +11,7 @@ dependencies = [
     "bcrypt>=4",
     "celery[redis]>=5.5",
     "fastapi>=0.165.0",
+    "loguru>=0.8.0",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.3",
     "pyjwt>=2.15.1",
@@ -30,6 +31,10 @@ dev = [
 
 [tool.ruff]
 src = ["src"]
+
+[tool.ruff.lint]
+# BLE001 只豁免 logging 家族的 .exception 调用，把 loguru 登记进去保持同等豁免
+logger-objects = ["loguru.logger"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

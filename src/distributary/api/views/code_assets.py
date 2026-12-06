@@ -1,9 +1,9 @@
-import logging
 import shutil
 from collections.abc import Callable
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from loguru import logger
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -37,8 +37,6 @@ CodeAssetModel = Generator | Validator | Checker | Solver
 
 Kind = Literal["generator", "validator", "checker", "solver"]
 
-logger = logging.getLogger(__name__)
-
 
 def reset_test_stages(
     db: Session,
@@ -71,7 +69,7 @@ def _delete_validator_files(validator: Validator) -> None:
         if directory.is_dir():
             shutil.rmtree(directory)
     except OSError as exc:
-        logger.warning("清理 validator %s 的校验结果失败：%s", validator.id, exc)
+        logger.warning(f"清理 validator {validator.id} 的校验结果失败：{exc}")
 
 
 def _ensure_language(language: str) -> None:
@@ -130,8 +128,9 @@ def _dispatch_build_check(kind: Kind, item_id: int) -> None:
     """保存后投递异步编译任务；broker 不可达时不影响保存，只记日志。"""
     try:
         check_asset.apply_async(args=(kind, item_id))
-    except Exception:
-        logger.warning("投递 %s #%s 的编译任务失败", kind, item_id, exc_info=True)
+    except Exception:  # noqa: BLE001
+        # 保持 warning 级别；traceback 经 loguru 的 opt(exception=True) 带上
+        logger.opt(exception=True).warning(f"投递 {kind} #{item_id} 的编译任务失败")
 
 
 def _make_router(

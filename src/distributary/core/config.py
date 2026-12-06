@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     # 同步等待一次校验结果的上限（秒），超时返回 504，任务继续执行
     validator_run_timeout_seconds: int = 300
 
+    # 日志级别（loguru 输出到 stderr）
+    log_level: str = "INFO"
+
     # FastAPI 服务
     host: str = "127.0.0.1"
     port: int = 8000

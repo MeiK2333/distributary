@@ -1,5 +1,4 @@
 import json
-import logging
 import shutil
 import time
 from pathlib import Path
@@ -8,6 +7,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from kombu.exceptions import OperationalError
+from loguru import logger
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -27,8 +27,6 @@ from distributary.worker.tasks import run_validator
 router = APIRouter(
     prefix="/problems/{display_id}/validator/{validator_id}/runs", tags=["validator"]
 )
-logger = logging.getLogger(__name__)
-
 _RESULT_NAME = "result.json"
 _POLL_SECONDS = 0.2
 
@@ -94,14 +92,14 @@ def _sweep_expired(problem_id: int, validator_id: int) -> None:
     except FileNotFoundError:
         return
     except OSError as exc:
-        logger.warning("扫描 %s 的校验结果失败：%s", base, exc)
+        logger.warning(f"扫描 {base} 的校验结果失败：{exc}")
         return
     for entry in entries:
         try:
             if entry.is_dir() and entry.stat().st_mtime < cutoff:
                 shutil.rmtree(entry)
         except OSError as exc:
-            logger.warning("清理过期的校验结果 %s 失败：%s", entry, exc)
+            logger.warning(f"清理过期的校验结果 {entry} 失败：{exc}")
 
 
 @router.post("", response_model=ValidatorRunOut)

@@ -1,8 +1,8 @@
-import logging
 import shutil
 import tempfile
 from pathlib import Path
 
+from loguru import logger
 from river import ExecResult, River
 from sqlalchemy import select
 
@@ -22,8 +22,6 @@ from distributary.worker.runner import (
 )
 from distributary.worker.sandbox import get_river
 
-logger = logging.getLogger(__name__)
-
 # testlib 的 checker 用 _wa / _pe / _fail 等非 0 退出码表示判定失败，这里只关心 0 与否
 # testlib 的 validator 失败退出码（复用 validator.py 的约定）：仅用于文档说明
 
@@ -38,7 +36,7 @@ def execute(test_id: int) -> None:
     with SessionLocal() as db:
         test = db.get(Test, test_id)
         if test is None:
-            logger.info("test %s 已删除，跳过执行", test_id)
+            logger.info(f"test {test_id} 已删除，跳过执行")
             return
         problem = db.get(Problem, test.problem_id)
         validator = db.scalar(
@@ -62,13 +60,13 @@ def execute(test_id: int) -> None:
             snapshot = _snapshot(test, problem, validator, solver, checker)
     if snapshot is None:
         # 资源缺失或题目已删：没有可写的结论，保持原状
-        logger.info("test %s 的资源不满足执行条件，跳过", test_id)
+        logger.info(f"test {test_id} 的资源不满足执行条件，跳过")
         return
     try:
         # 每步的结论由 _pipeline 内部即时写库，这里只兜异常
         _pipeline(snapshot)
     except Exception:
-        logger.exception("test %s 执行失败", test_id)
+        logger.exception(f"test {test_id} 执行失败")
         # 进度未知：不动库里已有的结论，避免写出错误状态
         return
 

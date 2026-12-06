@@ -1,11 +1,11 @@
 import json
-import logging
 import os
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 
 from celery.exceptions import Ignore
+from loguru import logger
 from river import (
     CgroupNotDelegatedError,
     ExecResult,
@@ -26,8 +26,6 @@ from distributary.core.paths import validator_run_dir
 from distributary.core.verdict import Verdict
 from distributary.worker.runner import BuildFailure, Limits, Program, build, judge, run
 from distributary.worker.sandbox import get_river
-
-logger = logging.getLogger(__name__)
 
 _RESULT_NAME = "result.json"
 _LOCK_NAME = ".lock"
@@ -69,7 +67,7 @@ def execute(run_id: str, validator_id: int, test_ids: list[int]) -> None:
     with SessionLocal() as db:
         validator = db.get(Validator, validator_id)
         if validator is None:
-            logger.info("validator %s 已删除，run %s 跳过", validator_id, run_id)
+            logger.info(f"validator {validator_id} 已删除，run {run_id} 跳过")
             return
         problem_id, language, code = (
             validator.problem_id,
@@ -86,7 +84,7 @@ def execute(run_id: str, validator_id: int, test_ids: list[int]) -> None:
     directory = validator_run_dir(problem_id, validator_id, run_id)
     if not directory.is_dir():
         # 提交后、开始前被删掉了（API 不会为它建目录，也就不该再校验）
-        logger.info("run 目录 %s 已不存在，run %s 跳过", directory, run_id)
+        logger.info(f"run 目录 {directory} 已不存在，run {run_id} 跳过")
         return
     if not _claim(directory):
         # acks_late 重投 / 已有执行者：不写任何东西
@@ -94,7 +92,7 @@ def execute(run_id: str, validator_id: int, test_ids: list[int]) -> None:
     try:
         result = _validate(language, code, test_ids, tests)
     except Exception as exc:  # 兜底：API 在等 result.json，不能让它干等超时
-        logger.exception("validator run %s 失败", run_id)
+        logger.exception(f"validator run {run_id} 失败")
         _write_result(directory, _blank("error", f"{type(exc).__name__}: {exc}"))
         raise
     _write_result(directory, result)
@@ -222,7 +220,7 @@ def _write_result(directory: Path, result: dict) -> None:
         os.replace(temporary, directory / _RESULT_NAME)
     except OSError:
         # 目录被删或磁盘写满：任务照常结束，API 侧会等到超时
-        logger.exception("写 %s 失败", directory / _RESULT_NAME)
+        logger.exception(f"写 {directory / _RESULT_NAME} 失败")
 
 
 def _blank(status: str = "ok", error: str = "") -> dict:

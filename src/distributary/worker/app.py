@@ -1,8 +1,11 @@
 import os
 
 from celery import Celery
+from celery.signals import setup_logging as celery_setup_logging
 from celery.signals import worker_ready
 
+from distributary.core.config import settings
+from distributary.core.logs import setup_logging
 from distributary.worker.sandbox import ensure_ready
 
 _DEFAULT_BROKER_URL = "redis://127.0.0.1:6379/0"
@@ -27,6 +30,12 @@ app.autodiscover_tasks(["distributary.worker"])
 # Celery 5.7 只把 app 设为「当前线程」的 current_app；FastAPI 的同步端点跑在线程池里，
 # 那些线程没有 current_app，shared_task 代理会落到 Celery 自建的 amqp 默认 app 上
 app.set_default()
+
+
+@celery_setup_logging.connect
+def _setup_celery_logging(**_: object) -> None:
+    """接管 Celery 自带的日志初始化，worker 与任务的日志统一走 loguru。"""
+    setup_logging(settings.log_level)
 
 
 @worker_ready.connect
