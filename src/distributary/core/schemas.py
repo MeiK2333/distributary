@@ -108,6 +108,22 @@ class TestExecuteOut(BaseModel):
     task_id: str
 
 
+# ---- Tests 批量执行：逐行结论进 tests 表，批次终态只落 run 目录的 status.json ----
+
+
+class TestExecuteAllOut(BaseModel):
+    run_id: str
+    # 提交时刻的测试点快照（按 id 升序），本批只跑这些
+    test_ids: list[int]
+
+
+class TestBatchRunOut(BaseModel):
+    run_id: str
+    status: Literal["ok", "failed", "error", "incomplete"]
+    error: str = ""
+    finished_at: datetime | None = None
+
+
 class TestCreate(BaseModel):
     name: str = Field(max_length=128)
     input: str = ""

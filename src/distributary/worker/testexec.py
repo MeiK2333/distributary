@@ -1,14 +1,19 @@
+import json
+import os
 import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
 
+from celery.exceptions import Ignore
 from loguru import logger
-from river import ExecResult, River
+from river import ExecResult, River, RiverError
 from sqlalchemy import select
 
 from distributary.core import events
 from distributary.core.db import SessionLocal
 from distributary.core.languages import LANGUAGES
 from distributary.core.models import Checker, Problem, Solver, Test, Validator
+from distributary.core.paths import testexec_run_dir
 from distributary.core.verdict import Verdict
 from distributary.worker.artifact_cache import get_or_build, release
 from distributary.worker.checker import compare
@@ -198,6 +203,7 @@ def _acquire(river: River, asset: tuple[str, str]) -> Program:
 
 
 def _run_checker(snapshot: dict, solver_result: ExecResult, limits: Limits) -> bool:
+    """单点流水线的判定入口：自取自还 checker 产物后执行判定。"""
     checker = snapshot["checker"]
     if checker is None:  # special 但 checker 被并发删除
         return False
@@ -205,31 +211,52 @@ def _run_checker(snapshot: dict, solver_result: ExecResult, limits: Limits) -> b
     criver = get_river(spec.key)
     cprog = _acquire(criver, checker)
     try:
-        with tempfile.TemporaryDirectory(prefix="dsh-exec-") as temporary:
-            out_path = Path(temporary) / "output.txt"
-            out_path.write_bytes(solver_result.stdout or b"")
-            command = run_command(spec, limits)
-            files = dict(cprog.files)
-            files.update(
-                {
-                    "in.txt": snapshot["in_path"],
-                    "out.txt": out_path,
-                    "ans.txt": snapshot["ans_path"],
-                }
-            )
-            result = criver.exec(
-                command[0],
-                # testlib 约定 argv[1..3] = 输入 / 输出 / 标准答案，用沙盒内的文件名
-                args=[*command[1:], "in.txt", "out.txt", "ans.txt"],
-                copy_in=files,
-                wall_time_limit_ms=limits.wall_time_ms,
-                memory_limit_bytes=limits.memory_bytes,
-                cpu_time_limit_ms=limits.cpu_time_ms,
-                stack_limit_bytes=limits.stack_bytes,
-                stderr_limit_bytes=limits.stderr_bytes,
-            )
+        return _exec_checker(
+            criver,
+            cprog,
+            spec,
+            snapshot["in_path"],
+            snapshot["ans_path"],
+            solver_result.stdout or b"",
+            limits,
+        )
     finally:
         release(cprog)
+
+
+def _exec_checker(
+    criver: River,
+    cprog: Program,
+    spec,
+    in_path: Path,
+    ans_path: Path,
+    output: bytes,
+    limits: Limits,
+) -> bool:
+    """执行一次 checker（argv：输入 / 输出 / 标准答案），退出码 0 即判定通过。"""
+    with tempfile.TemporaryDirectory(prefix="dsh-exec-") as temporary:
+        out_path = Path(temporary) / "output.txt"
+        out_path.write_bytes(output)
+        command = run_command(spec, limits)
+        files = dict(cprog.files)
+        files.update(
+            {
+                "in.txt": in_path,
+                "out.txt": out_path,
+                "ans.txt": ans_path,
+            }
+        )
+        result = criver.exec(
+            command[0],
+            # testlib 约定 argv[1..3] = 输入 / 输出 / 标准答案，用沙盒内的文件名
+            args=[*command[1:], "in.txt", "out.txt", "ans.txt"],
+            copy_in=files,
+            wall_time_limit_ms=limits.wall_time_ms,
+            memory_limit_bytes=limits.memory_bytes,
+            cpu_time_limit_ms=limits.cpu_time_ms,
+            stack_limit_bytes=limits.stack_bytes,
+            stderr_limit_bytes=limits.stderr_bytes,
+        )
     # river 的 AC 只表示 exit 0；checker 的判定结论就是退出码是否为 0
     return result.exit_code == 0
 
@@ -259,3 +286,396 @@ def _write_result(test_id: int, result: dict) -> None:
     fields = {key: value for key, value in result.items() if value is not None}
     event = "done" if fields.get("checked") is not None else "progress"
     events.publish("test", test_id, event, fields)
+
+
+# ---- 批量执行：串行分阶段跑「校验 → 求解 → 判定」，逐行结论复用 _write_result 进 tests 表，
+# 批次终态只落 run 目录的 status.json（slim：不存逐行结果，行结论本来就在库里）----
+
+_STATUS_NAME = "status.json"
+_LOCK_NAME = ".lock"
+
+
+def execute_all(run_id: str, problem_id: int, test_ids: list[int]) -> None:
+    """批量执行一批测试点；test_ids 是提交时刻的快照，按提交顺序串行执行。"""
+    with SessionLocal() as db:
+        problem = db.get(Problem, problem_id)
+        if problem is None:
+            logger.info(f"problem {problem_id} 已删除，批量执行 {run_id} 跳过")
+            return
+        validator = db.scalar(
+            select(Validator).where(Validator.problem_id == problem.id)
+        )
+        solver = db.scalar(
+            select(Solver).where(
+                Solver.problem_id == problem.id, Solver.standard.is_(True)
+            )
+        )
+        checker = db.scalar(select(Checker).where(Checker.problem_id == problem.id))
+        # 提交后被删掉的 id 不在 dict 里；路径转成普通字符串，脱离 session 使用
+        tests = {
+            row.id: (row.in_path, row.ans_path)
+            for row in db.scalars(
+                select(Test).where(Test.problem_id == problem.id, Test.id.in_(test_ids))
+            ).all()
+        }
+    directory = testexec_run_dir(problem_id, run_id)
+    if not directory.is_dir():
+        logger.info(f"批量执行目录 {directory} 已不存在，run {run_id} 跳过")
+        return
+    if not _claim(directory):
+        # acks_late 重投 / 已有执行者：不写任何东西
+        raise Ignore()
+    try:
+        result = _run_batch(
+            run_id,
+            problem.mode == "special",
+            problem.time_limit,
+            problem.memory_limit,
+            validator,
+            solver,
+            checker,
+            test_ids,
+            tests,
+        )
+    except Exception as exc:  # 兜底：status.json 迟迟不出现会让 API / 前端干等超时
+        logger.exception(f"批量执行 {run_id} 失败")
+        result = _batch_blank("error", f"{type(exc).__name__}: {exc}")
+        _write_status(directory, result)
+        events.publish("test_batch", run_id, "done", result)
+        raise
+    _write_status(directory, result)
+    events.publish("test_batch", run_id, "done", result)
+
+
+def _claim(directory: Path) -> bool:
+    """用 O_EXCL 建 .lock 抢占；与 validator.execute 同语义，锁不删。"""
+    try:
+        os.close(os.open(directory / _LOCK_NAME, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+    except FileExistsError:
+        return False
+    return True
+
+
+def _run_batch(
+    run_id: str,
+    special: bool,
+    time_limit_ms: int,
+    memory_limit_kib: int,
+    validator: Validator | None,
+    solver: Solver | None,
+    checker: Checker | None,
+    test_ids: list[int],
+    tests: dict[int, tuple[str, str]],
+) -> dict:
+    """分阶段串行执行；返回写 status.json 的结论（不含 finished_at）。
+
+    每个测试点行内短路（validator 失败不求解，solver 失败不判定），批内不因单点失败中断；
+    资产构建失败时整批中止，已执行的行保留结论，未执行到的行保持 NULL（= 未执行）。
+    """
+    if validator is None or solver is None or (special and checker is None):
+        return _batch_blank("error", "validator / solver / checker 资源缺失")
+    limits = Limits(
+        wall_time_ms=time_limit_ms,
+        cpu_time_ms=time_limit_ms,
+        memory_bytes=memory_limit_kib * 1024,
+        stack_bytes=memory_limit_kib * 1024,
+    )
+    total = len(test_ids)
+
+    # 阶段 0：构建 validator（产物缓存按内容哈希去重，构建只发生一次）
+    try:
+        vriver, vprog = _prepare(validator.language, validator.code)
+    except (RiverError, OSError) as exc:
+        return _batch_blank("error", f"{type(exc).__name__}: {exc}")
+    if isinstance(vprog, BuildFailure):
+        return _build_failed("validator", vprog)
+    events.publish(
+        "test_batch", run_id, "progress", {"stage": "build", "asset": "validator"}
+    )
+
+    try:
+        # 阶段 1：校验输入，exit 0 即合法；不合法的行到此短路
+        alive: list[int] = []
+        for index, test_id in enumerate(test_ids, start=1):
+            test = tests.get(test_id)
+            if test is None:
+                # 提交后、开始前被删掉了：没有可执行的输入，保持 NULL
+                continue
+            ok = _run_stage_validate(
+                run_id,
+                vriver,
+                vprog,
+                limits,
+                index,
+                total,
+                test_id,
+                test[0],
+                validator.id,
+            )
+            if ok:
+                alive.append(test_id)
+    finally:
+        release(vprog)
+
+    if not alive:
+        return _batch_blank("ok")
+
+    # 阶段 2：构建 solver，标程求解；非 AC 的行到此短路。
+    # 求解产物落临时目录，判定阶段直接按路径 copy_in，避免把全部输出攒在内存里
+    try:
+        sriver, sprog = _prepare(solver.language, solver.code)
+    except (RiverError, OSError) as exc:
+        return _batch_blank("error", f"{type(exc).__name__}: {exc}")
+    if isinstance(sprog, BuildFailure):
+        return _build_failed("solver", sprog)
+    events.publish(
+        "test_batch", run_id, "progress", {"stage": "build", "asset": "solver"}
+    )
+
+    outputs: dict[int, Path] = {}
+    try:
+        with tempfile.TemporaryDirectory(prefix="dsh-batch-") as temporary:
+            # 阶段 2：标程求解；非 AC 的行到此短路。special 模式下 AC 的输出落临时目录，
+            # 供判定阶段按路径 copy_in，避免把全部输出攒在内存里
+            for index, test_id in enumerate(alive, start=1):
+                _run_stage_solve(
+                    run_id,
+                    sriver,
+                    sprog,
+                    LANGUAGES[solver.language],
+                    solver.id,
+                    special,
+                    limits,
+                    index,
+                    len(alive),
+                    test_id,
+                    tests[test_id][0],
+                    tests[test_id][1],
+                    Path(temporary),
+                    outputs,
+                )
+
+            if special and outputs:
+                # 阶段 3：构建 checker，逐点判定（只判求解通过的行）；
+                # 必须在同一个临时目录作用域内：输出文件只在这个目录存活
+                try:
+                    criver, cprog = _prepare(checker.language, checker.code)
+                except (RiverError, OSError) as exc:
+                    return _batch_blank("error", f"{type(exc).__name__}: {exc}")
+                if isinstance(cprog, BuildFailure):
+                    return _build_failed("checker", cprog)
+                events.publish(
+                    "test_batch",
+                    run_id,
+                    "progress",
+                    {"stage": "build", "asset": "checker"},
+                )
+                try:
+                    for index, test_id in enumerate(outputs, start=1):
+                        _run_stage_check(
+                            run_id,
+                            criver,
+                            cprog,
+                            LANGUAGES[checker.language],
+                            checker.id,
+                            limits,
+                            index,
+                            len(outputs),
+                            test_id,
+                            tests[test_id],
+                            outputs[test_id],
+                        )
+                finally:
+                    release(cprog)
+    finally:
+        release(sprog)
+    return _batch_blank("ok")
+
+
+def _prepare(language: str, code: str) -> tuple[River, Program | BuildFailure]:
+    """构建一个资产，返回 (river, program)；环境问题抛 RiverError / OSError。"""
+    spec = LANGUAGES[language]
+    river = get_river(spec.key)
+    return river, get_or_build(river, spec, code)
+
+
+def _build_failed(label: str, failure: BuildFailure) -> dict:
+    """资产构建失败：整批 failed，附编译日志；行的结论保持原状。"""
+    result = _batch_blank("failed", f"{label} build failed")
+    result["build"] = {
+        "asset": label,
+        "status": failure.status.value,
+        "log": failure.log,
+        "time_ms": failure.cpu_time_ms,
+        "memory_bytes": failure.memory_bytes,
+    }
+    return result
+
+
+def _stage_event(
+    run_id: str, stage: str, index: int, total: int, test_id: int, fields: dict
+) -> None:
+    """发一个批量进度事件；fields 与 tests 表字段同名，前端按行合并。"""
+    events.publish(
+        "test_batch",
+        run_id,
+        "progress",
+        {
+            "stage": stage,
+            "index": index,
+            "total": total,
+            "test_id": test_id,
+            "fields": fields,
+        },
+    )
+
+
+def _run_stage_validate(
+    run_id: str,
+    river: River,
+    program: Program,
+    limits: Limits,
+    index: int,
+    total: int,
+    test_id: int,
+    in_path: str,
+    validator_id: int,
+) -> bool:
+    """校验一个测试点：exit 0 即合法；单点环境问题记不通过后继续。返回该点是否存活。"""
+    try:
+        result = run(river, program, Path(in_path), limits=limits)
+    except OSError as exc:
+        logger.warning(f"测试点 {test_id} 校验执行失败：{exc}")
+        _write_result(test_id, _conclusion(False, validator_id, None, None, None, None))
+        _stage_event(
+            run_id,
+            "validate",
+            index,
+            total,
+            test_id,
+            {"validated": False, "validator_id": validator_id},
+        )
+        return False
+    ok = result.exit_code == 0
+    # 外键 + false 即失败信号，与单点流水线同语义
+    _write_result(test_id, _conclusion(ok, validator_id, None, None, None, None))
+    _stage_event(
+        run_id,
+        "validate",
+        index,
+        total,
+        test_id,
+        {"validated": ok, "validator_id": validator_id},
+    )
+    return ok
+
+
+def _run_stage_solve(
+    run_id: str,
+    river: River,
+    program: Program,
+    spec,
+    solver_id: int,
+    special: bool,
+    limits: Limits,
+    index: int,
+    total: int,
+    test_id: int,
+    in_path: str,
+    ans_path: str,
+    temporary: Path,
+    outputs: dict[int, Path],
+) -> None:
+    """标程求解一个测试点：非 AC 即短路；AC 时 special 模式把输出落临时目录供判定阶段使用，
+    标准赛制直接内置宽松比较完成判定。"""
+    try:
+        result = run(river, program, Path(in_path), limits=limits)
+    except OSError as exc:
+        logger.warning(f"测试点 {test_id} 求解执行失败：{exc}")
+        _write_result(test_id, _conclusion(None, None, False, solver_id, None, None))
+        _stage_event(
+            run_id,
+            "solve",
+            index,
+            total,
+            test_id,
+            {"solved": False, "solver_id": solver_id},
+        )
+        return
+    if judge(result, spec) is not Verdict.ACCEPTED:
+        _write_result(test_id, _conclusion(None, None, False, solver_id, None, None))
+        _stage_event(
+            run_id,
+            "solve",
+            index,
+            total,
+            test_id,
+            {"solved": False, "solver_id": solver_id},
+        )
+        return
+    _write_result(test_id, _conclusion(None, None, True, solver_id, None, None))
+    _stage_event(
+        run_id, "solve", index, total, test_id, {"solved": True, "solver_id": solver_id}
+    )
+    if special:
+        out_path = temporary / f"{test_id}.out"
+        out_path.write_bytes(result.stdout or b"")
+        outputs[test_id] = out_path
+        return
+    # 标准赛制没有独立判定阶段：宽松比对后直接写 checked
+    checked = compare(result.stdout or b"", Path(ans_path).read_bytes(), strict=False)
+    _write_result(test_id, _conclusion(None, None, None, None, checked, None))
+    _stage_event(run_id, "check", index, total, test_id, {"checked": checked})
+
+
+def _run_stage_check(
+    run_id: str,
+    criver: River,
+    cprog: Program,
+    spec,
+    checker_id: int,
+    limits: Limits,
+    index: int,
+    total: int,
+    test_id: int,
+    paths: tuple[str, str],
+    out_path: Path,
+) -> None:
+    """判定一个测试点：checker 已由调用方构建好，这里只执行判定并回写结论。"""
+    try:
+        checked = _exec_checker(
+            criver,
+            cprog,
+            spec,
+            Path(paths[0]),
+            Path(paths[1]),
+            out_path.read_bytes(),
+            limits,
+        )
+    except OSError as exc:
+        logger.warning(f"测试点 {test_id} 判定执行失败：{exc}")
+        checked = False
+    _write_result(test_id, _conclusion(None, None, None, None, checked, checker_id))
+    _stage_event(
+        run_id,
+        "check",
+        index,
+        total,
+        test_id,
+        {"checked": checked, "checker_id": checker_id},
+    )
+
+
+def _batch_blank(status: str = "ok", error: str = "") -> dict:
+    return {"status": status, "error": error}
+
+
+def _write_status(directory: Path, result: dict) -> None:
+    """原子写 status.json；失败只记日志（目录被删 / 磁盘写满），任务照常结束。"""
+    result["finished_at"] = datetime.now(UTC).isoformat()
+    temporary = directory / f".{_STATUS_NAME}.tmp"
+    try:
+        temporary.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+        os.replace(temporary, directory / _STATUS_NAME)
+    except OSError:
+        logger.exception(f"写 {directory / _STATUS_NAME} 失败")

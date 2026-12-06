@@ -201,10 +201,7 @@ export function listCodeAssets(
 }
 
 // 每题最多一项的资源（generator / validator / checker）：列表接口直接返回该项，404 表示没有
-export function getSingleCodeAsset(
-  displayId: string,
-  kind: CodeAssetKind,
-): Promise<CodeAssetItem> {
+export function getSingleCodeAsset(displayId: string, kind: CodeAssetKind): Promise<CodeAssetItem> {
   return request<CodeAssetItem>(assetUrl(displayId, kind))
 }
 
@@ -309,4 +306,33 @@ export function getValidatorRun(
   runId: string,
 ): Promise<ValidatorRun> {
   return request<ValidatorRun>(validatorRunsUrl(displayId, validatorId, runId))
+}
+
+// ---- Tests 批量执行：逐行结论进 tests 表，批次终态在 run 目录的 status.json ----
+
+export interface TestExecuteAll {
+  run_id: string
+  test_ids: number[]
+}
+
+export type TestBatchRunStatus = 'ok' | 'failed' | 'error' | 'incomplete'
+
+export interface TestBatchRun {
+  run_id: string
+  status: TestBatchRunStatus
+  error: string
+  finished_at: string | null
+}
+
+export function executeAllTests(displayId: string): Promise<TestExecuteAll> {
+  return request<TestExecuteAll>(
+    `/api/problems/${encodeURIComponent(displayId)}/tests/execute-all`,
+    { method: 'POST' },
+  )
+}
+
+export function getTestBatchRun(displayId: string, runId: string): Promise<TestBatchRun> {
+  return request<TestBatchRun>(
+    `/api/problems/${encodeURIComponent(displayId)}/tests/execute-all/${runId}`,
+  )
 }

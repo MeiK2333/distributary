@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     # 同步等待一次校验结果的上限（秒），超时返回 504，任务继续执行
     validator_run_timeout_seconds: int = 300
 
+    # 批量执行结果目录的保留期（秒），下次提交时清理过期的
+    testexec_run_keep_seconds: int = 3600
+
     # 日志级别（loguru 输出到 stderr）
     log_level: str = "INFO"
 

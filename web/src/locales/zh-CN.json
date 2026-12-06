@@ -100,7 +100,13 @@
     "stagePassed": "通过",
     "stageFailed": "未通过",
     "stageRunning": "执行中…",
-    "runConfirm": "确定评测该测试点？"
+    "runConfirm": "确定评测该测试点？",
+    "runAll": "全部执行",
+    "runAllConfirm": "确定评测全部测试点？",
+    "runAllBusy": "当前有测试点正在执行",
+    "batchDone": "全部测试点执行完成",
+    "batchFailed": "批量执行未完成，部分结果可能缺失",
+    "batchTimeout": "批量执行等待超时，任务可能仍在后台执行，稍后刷新查看结果"
   },
   "codeAssets": {
     "language": "语言",

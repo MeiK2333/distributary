@@ -23,6 +23,8 @@ import {
   deleteTest,
   updateTest,
   executeTest,
+  executeAllTests,
+  getTestBatchRun,
   getSingleCodeAsset,
   listCodeAssets,
   type TestItem,
@@ -325,11 +327,9 @@ function startSubscription(testId: number) {
 
   void (async () => {
     try {
-      await streamSse(
-        `/api/problems/${props.displayId}/tests/${testId}/events`,
-        handleEvent,
-        { signal: controller.signal },
-      )
+      await streamSse(`/api/problems/${props.displayId}/tests/${testId}/events`, handleEvent, {
+        signal: controller.signal,
+      })
       // 流已正常关闭但流程尚未判定结束（如错过 done）：回退到轮询兜底
       if (!finished) {
         if (timer !== undefined) {
@@ -379,10 +379,182 @@ async function runTest(row: TestItem) {
   startSubscription(row.id)
 }
 
+// ---- 全部执行：一次提交该题全部测试点，后端串行分阶段跑，前端订阅批量 SSE 按行合并 ----
+
+const batchRunning = ref(false)
+const BATCH_TIMEOUT_MS = 30 * 60 * 1000
+const BATCH_POLL_MS_FALLBACK = 2000
+let batchAbort: AbortController | null = null
+let batchTimer: ReturnType<typeof setTimeout> | null = null
+let batchPoll: ReturnType<typeof setInterval> | null = null
+
+function resetRow(row: TestItem) {
+  row.validated = null
+  row.validator_id = null
+  row.solved = null
+  row.solver_id = null
+  row.checked = null
+  row.checker_id = null
+}
+
+function stopBatchTimers() {
+  if (batchTimer !== null) {
+    clearTimeout(batchTimer)
+    batchTimer = null
+  }
+  if (batchPoll !== null) {
+    clearInterval(batchPoll)
+    batchPoll = null
+  }
+}
+
+function finishBatch(after?: () => void) {
+  if (!batchRunning.value) return
+  batchRunning.value = false
+  stopBatchTimers()
+  if (batchAbort !== null) {
+    batchAbort.abort()
+    batchAbort = null
+  }
+  runningIds.value.clear()
+  runningIds.value = new Set(runningIds.value)
+  // 行结论以库为准：结束（或降级轮询确认终态）后静默刷新一次
+  void silentLoad()
+  after?.()
+}
+
+// 降级路径：批量 SSE 不可用时轮询批次终态 + 静默刷新列表
+function startBatchPolling(runId: string) {
+  batchPoll = setInterval(() => {
+    void (async () => {
+      try {
+        const result = await getTestBatchRun(props.displayId, runId)
+        if (result.status !== 'incomplete') {
+          finishBatch(() => reportBatchResult(result.status, result.error))
+        }
+      } catch {
+        // 轮询期间的偶发失败不提示，等下一轮
+      }
+    })()
+  }, BATCH_POLL_MS_FALLBACK)
+}
+
+function reportBatchResult(status: string, error: string) {
+  if (status === 'ok') {
+    message.success(t('tests.batchDone'))
+  } else if (status === 'failed') {
+    message.error(error || t('tests.batchFailed'))
+  } else {
+    message.error(error || t('problems.errFallback'))
+  }
+}
+
+function startBatchSubscription(runId: string) {
+  const controller = new AbortController()
+  batchAbort = controller
+  let finished = false
+
+  const finish = (after?: () => void) => {
+    if (finished) return
+    finished = true
+    finishBatch(after)
+  }
+
+  // 事件里的 fields 与 tests 表字段同名，按 test_id 合并进对应行
+  const mergeRow = (testId: number, fields: Record<string, unknown>) => {
+    const row = items.value.find((item) => item.id === testId)
+    if (row && typeof fields === 'object' && fields !== null) {
+      Object.assign(row, fields)
+    }
+  }
+
+  const handleEvent = (event: string, data: unknown) => {
+    if (typeof data !== 'object' || data === null) return
+    const payload = data as Record<string, unknown>
+    if (event === 'snapshot' && Array.isArray(payload.tests)) {
+      for (const item of payload.tests) {
+        const row = item as Record<string, unknown>
+        if (typeof row.test_id === 'number') mergeRow(row.test_id, row)
+      }
+      return
+    }
+    if (
+      event === 'progress' &&
+      typeof payload.test_id === 'number' &&
+      typeof payload.fields === 'object' &&
+      payload.fields !== null
+    ) {
+      mergeRow(payload.test_id, payload.fields as Record<string, unknown>)
+      return
+    }
+    if (event === 'done') {
+      finish(() => reportBatchResult(String(payload.status ?? ''), String(payload.error ?? '')))
+    }
+  }
+
+  batchTimer = setTimeout(() => {
+    finish(() => message.error(t('tests.batchTimeout')))
+  }, BATCH_TIMEOUT_MS)
+
+  void (async () => {
+    try {
+      await streamSse(
+        `/api/problems/${props.displayId}/tests/execute-all/${runId}/events`,
+        handleEvent,
+        { signal: controller.signal },
+      )
+      // 流正常关闭但还没判定终态（如错过 done）：回退到轮询兜底
+      if (!finished) {
+        if (batchTimer !== null) {
+          clearTimeout(batchTimer)
+          batchTimer = null
+        }
+        if (batchAbort === controller) batchAbort = null
+        startBatchPolling(runId)
+      }
+    } catch {
+      if (controller.signal.aborted || finished) return
+      if (batchTimer !== null) {
+        clearTimeout(batchTimer)
+        batchTimer = null
+      }
+      if (batchAbort === controller) batchAbort = null
+      startBatchPolling(runId)
+    }
+  })()
+}
+
+async function runAll() {
+  if (batchRunning.value || runningIds.value.size > 0) return
+  try {
+    const result = await executeAllTests(props.displayId)
+    batchRunning.value = true
+    const ids = new Set(result.test_ids)
+    for (const row of items.value) {
+      if (ids.has(row.id)) resetRow(row)
+    }
+    runningIds.value = ids
+    startBatchSubscription(result.run_id)
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      message.error(t('problems.loginRequired'))
+      authModalStore.open('login')
+      return
+    }
+    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+  }
+}
+
 // 组件销毁时停掉订阅与轮询
 onUnmounted(() => {
   stopSubscription()
   stopPolling()
+  batchRunning.value = false
+  stopBatchTimers()
+  if (batchAbort !== null) {
+    batchAbort.abort()
+    batchAbort = null
+  }
 })
 
 function actionsCell(row: TestItem) {
@@ -515,8 +687,7 @@ const timelineCell = (row: TestItem) => {
         ? themeVars.value.successColor
         : themeVars.value.errorColor
   // 正在执行的节点 = 第一个还是 NULL 的步骤；仅当该行有执行在跑时才闪烁
-  const running =
-    runningIds.value.has(row.id) && nodes.some((node) => node.value === null)
+  const running = runningIds.value.has(row.id) && nodes.some((node) => node.value === null)
   const isRunning = (index: number) => {
     if (!running) return false
     const node = nodes[index]
@@ -542,9 +713,7 @@ const timelineCell = (row: TestItem) => {
                 borderRadius: '50%',
                 display: 'block',
                 flexShrink: '0',
-                backgroundColor: runningNow
-                  ? themeVars.value.warningColor
-                  : colorOf(node.value),
+                backgroundColor: runningNow ? themeVars.value.warningColor : colorOf(node.value),
               },
             }),
           default: () =>
@@ -562,10 +731,11 @@ const timelineCell = (row: TestItem) => {
               },
             })
           : null
-      return h('div', { style: { display: 'flex', alignItems: 'center', flex: index > 0 ? '1' : '0' } }, [
-        line,
-        dot,
-      ])
+      return h(
+        'div',
+        { style: { display: 'flex', alignItems: 'center', flex: index > 0 ? '1' : '0' } },
+        [line, dot],
+      )
     }),
   )
 }
@@ -686,6 +856,25 @@ const pagination = computed<PaginationProps>(() => ({
     <n-popselect :options="addOptions" trigger="click" @update:value="onAddSelect">
       <n-button type="primary" size="small">{{ t('tests.add') }}</n-button>
     </n-popselect>
+    <n-tooltip
+      v-if="runDisabledReason !== null || runningIds.size > 0"
+      :disabled="runDisabledReason === null"
+    >
+      <template #trigger>
+        <span style="display: inline-flex">
+          <n-button size="small" :loading="batchRunning" disabled>
+            {{ t('tests.runAll') }}
+          </n-button>
+        </span>
+      </template>
+      {{ runDisabledReason ?? t('tests.runAllBusy') }}
+    </n-tooltip>
+    <n-popconfirm v-else @positive-click="runAll">
+      <template #trigger>
+        <n-button size="small" :loading="batchRunning">{{ t('tests.runAll') }}</n-button>
+      </template>
+      {{ t('tests.runAllConfirm') }}
+    </n-popconfirm>
   </div>
   <n-data-table
     :columns="columns"
@@ -736,6 +925,8 @@ const pagination = computed<PaginationProps>(() => ({
 .toolbar {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
   margin-bottom: 12px;
 }
 

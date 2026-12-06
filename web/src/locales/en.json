@@ -100,7 +100,13 @@
     "stagePassed": "Passed",
     "stageFailed": "Failed",
     "stageRunning": "Running…",
-    "runConfirm": "Judge this test?"
+    "runConfirm": "Judge this test?",
+    "runAll": "Run all",
+    "runAllConfirm": "Judge all tests?",
+    "runAllBusy": "A test is currently running",
+    "batchDone": "All tests finished",
+    "batchFailed": "Batch execution did not finish; some results may be missing",
+    "batchTimeout": "Batch execution timed out; the task may still be running in the background, refresh later to check"
   },
   "codeAssets": {
     "language": "Language",

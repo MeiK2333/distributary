@@ -22,7 +22,7 @@ from distributary.core.models import (
     Validator,
 )
 from distributary.core.models import Test as DbTest
-from distributary.core.paths import RUN_ID_PATTERN, validator_run_dir
+from distributary.core.paths import RUN_ID_PATTERN, testexec_run_dir, validator_run_dir
 
 router = APIRouter(prefix="/problems/{display_id}", tags=["tasks"])
 
@@ -115,6 +115,40 @@ def _run_snapshot(
     }
 
 
+def _batch_snapshot(db: Session, user: User, display_id: str, run_id: str) -> dict:
+    """一次批量执行的快照：status.json 已写出即终态；否则带全部测试点的当前行字段。"""
+    problem = _problem_or_404(db, user, display_id)
+    if (
+        not RUN_ID_PATTERN.fullmatch(run_id)
+        or not testexec_run_dir(problem.id, run_id).is_dir()
+    ):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="run not found")
+    path = testexec_run_dir(problem.id, run_id) / "status.json"
+    try:
+        snapshot = json.loads(path.read_text(encoding="utf-8"))
+        return {"snapshot": snapshot, "finished": True}
+    except FileNotFoundError:
+        pass
+    rows = db.scalars(select(DbTest).where(DbTest.problem_id == problem.id)).all()
+    snapshot = {
+        "run_id": run_id,
+        "status": "incomplete",
+        "tests": [
+            {
+                "test_id": row.id,
+                "validated": row.validated,
+                "validator_id": row.validator_id,
+                "solved": row.solved,
+                "solver_id": row.solver_id,
+                "checked": row.checked,
+                "checker_id": row.checker_id,
+            }
+            for row in rows
+        ],
+    }
+    return {"snapshot": snapshot, "finished": False}
+
+
 def _sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
@@ -200,6 +234,21 @@ def stream_run_events(
     }
     return StreamingResponse(
         _stream("validator_run", run_id, lookup),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.get("/tests/execute-all/{run_id}/events")
+def stream_batch_events(
+    display_id: str,
+    run_id: str,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> StreamingResponse:
+    lookup = {"fn": _batch_snapshot, "args": (db, user, display_id, run_id)}
+    return StreamingResponse(
+        _stream("test_batch", run_id, lookup),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
