@@ -23,6 +23,8 @@
 - CMS: cms-dev/cms italy_yaml loader（task.yaml + statement/ + input|output/
   input<N>.txt；time 浮点秒 / memory MiB；题面仅 PDF、checker 须静态链接可执行，
   两者不随包）。
+- SDUTOJ: 用户提供的站点上传格式（data<N>.in|.out 平铺 + spj.<cpp|java|py>；
+  题面与限额在站点侧设置）。
 
 平台差异导致的已知局限（在导出页卡片文案中同步说明）：
 - 各平台只随包携带 testlib C++ checker/validator；其它语言的资源只做物理放置或不导出。
@@ -647,6 +649,30 @@ def build_cms(data: ProblemData) -> dict[str, bytes]:
     return entries
 
 
+# ---- SDUTOJ ----
+
+_SDUTOJ_EXT = {"cpp": "cpp", "java": "java", "python": "py"}
+
+
+def build_sdutoj(data: ProblemData) -> dict[str, bytes]:
+    """SDUTOJ 数据包：平铺 data<N>.in|.out（从 1 连续）+ SPJ 源码 spj.<cpp|java|py>。
+
+    只携带测试数据与 SPJ 源码，题面与限额在站点侧设置。
+    """
+    entries: dict[str, bytes] = {}
+    index = 0
+    for test in data.tests:
+        if test.in_bytes is None or test.ans_bytes is None:
+            continue
+        index += 1
+        entries[f"data{index}.in"] = test.in_bytes
+        entries[f"data{index}.out"] = test.ans_bytes
+    checker = data.checker
+    if checker is not None and checker.language in _SDUTOJ_EXT:
+        entries[f"spj.{_SDUTOJ_EXT[checker.language]}"] = checker.code.encode("utf-8")
+    return entries
+
+
 def register_platform_formats(
     register: Callable[[str, str, Callable[[ProblemData], dict[str, bytes]]], None],
 ) -> None:
@@ -661,3 +687,4 @@ def register_platform_formats(
     register("hustoj", "hustoj", build_hustoj)
     register("vijos", "vijos", build_vijos)
     register("cms", "cms", build_cms)
+    register("sdutoj", "sdutoj", build_sdutoj)

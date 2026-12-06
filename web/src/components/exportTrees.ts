@@ -131,4 +131,12 @@ export const exportTrees: Record<string, string[]> = {
     '    ├── output0.txt',
     '    └── …',
   ],
+  sdutoj: [
+    './',
+    '├── data1.in',
+    '├── data1.out',
+    '├── data2.in',
+    '├── data2.out',
+    '└── spj.cpp   # cpp / java / py',
+  ],
 }

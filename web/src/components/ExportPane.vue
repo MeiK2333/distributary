@@ -17,6 +17,7 @@ const activeFormat = ref<string>('generic')
 const formats = [
   'generic',
   'codeforces',
+  'sdutoj',
   'icpc',
   'qduoj',
   'hydro',

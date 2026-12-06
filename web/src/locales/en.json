@@ -255,6 +255,9 @@
       },
       "cms": {
         "title": "CMS (italy_yaml)"
+      },
+      "sdutoj": {
+        "title": "SDUTOJ"
       }
     }
   },
