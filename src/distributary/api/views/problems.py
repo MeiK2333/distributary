@@ -20,8 +20,17 @@ from sqlalchemy.orm import Session
 from distributary.api.security import get_current_user
 from distributary.core.config import settings
 from distributary.core.db import get_db
-from distributary.core.models import Problem, Test, User
+from distributary.core.models import (
+    Checker,
+    Generator,
+    Problem,
+    Solver,
+    Test,
+    User,
+    Validator,
+)
 from distributary.core.schemas import (
+    ProblemBrief,
     ProblemCreate,
     ProblemOut,
     ProblemPage,
@@ -84,13 +93,69 @@ def list_problems(
 ) -> ProblemPage:
     condition = Problem.user_id == user.id
     total = db.scalar(select(func.count()).select_from(Problem).where(condition)) or 0
-    items = db.scalars(
+    problems = db.scalars(
         select(Problem)
         .where(condition)
         .order_by(Problem.id)
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()
+    items = [ProblemBrief.model_validate(p) for p in problems]
+    # 按当前页的题目 id 批量补摘要，避免逐行子查询
+    ids = [p.id for p in problems]
+    if ids:
+        counts = db.execute(
+            select(Test.problem_id, func.count())
+            .where(Test.problem_id.in_(ids))
+            .group_by(Test.problem_id)
+        ).all()
+        count_by_problem = {pid: count for pid, count in counts}
+        # 通过全部流程的测试点：validator 失败（False）不算，缺 validator（NULL）视为跳过；
+        # solved 必须为 True，checked 必须非空且为 True
+        passed = db.execute(
+            select(Test.problem_id, func.count())
+            .where(
+                Test.problem_id.in_(ids),
+                Test.validated.isnot(False),
+                Test.solved.is_(True),
+                Test.checked.is_(True),
+            )
+            .group_by(Test.problem_id)
+        ).all()
+        passed_by_problem = {pid: count for pid, count in passed}
+        # 三类单例资源要求已编译通过才算可用
+        flags = {
+            kind: set(
+                db.scalars(
+                    select(model.problem_id).where(
+                        model.problem_id.in_(ids), model.compiled.is_(True)
+                    )
+                )
+            )
+            for kind, model in (
+                ("generator", Generator),
+                ("validator", Validator),
+                ("checker", Checker),
+            )
+        }
+        # 标程要已编译才算可用（只有期望 AC 的 solver 能设为标程，无需再查 expected）
+        flags["solver"] = set(
+            db.scalars(
+                select(Solver.problem_id).where(
+                    Solver.problem_id.in_(ids),
+                    Solver.standard.is_(True),
+                    Solver.compiled.is_(True),
+                )
+            )
+        )
+        for item, problem in zip(items, problems):
+            item.testdata_count = count_by_problem.get(problem.id, 0)
+            item.testdata_passed = passed_by_problem.get(problem.id, 0)
+            item.generator = problem.id in flags["generator"]
+            item.validator = problem.id in flags["validator"]
+            item.solver = problem.id in flags["solver"]
+            # 标准赛制不需要 checker，直接视为可用
+            item.checker = problem.mode == "standard" or problem.id in flags["checker"]
     return ProblemPage(items=items, total=total, page=page, page_size=page_size)
 
 

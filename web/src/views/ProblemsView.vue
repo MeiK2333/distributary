@@ -11,6 +11,7 @@ import {
   NSpace,
   NA,
   NDataTable,
+  NTooltip,
   useMessage,
   type DataTableColumns,
   type FormInst,
@@ -83,6 +84,14 @@ const iconProps = {
 const trashIcon = () =>
   h('svg', iconProps, [h('path', { d: 'M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6' })])
 
+const checkIcon = () =>
+  h('svg', { ...iconProps, stroke: '#18a058' }, [h('path', { d: 'M5 13l4 4L19 7' })])
+
+// 可用性列：有则绿色对号，无则留空
+function flagRender(key: 'generator' | 'validator' | 'solver' | 'checker') {
+  return (row: ProblemBrief) => (row[key] ? checkIcon() : null)
+}
+
 const columns = computed<DataTableColumns<ProblemBrief>>(() => [
   { title: t('problems.displayId'), key: 'display_id', width: 120 },
   {
@@ -108,6 +117,43 @@ const columns = computed<DataTableColumns<ProblemBrief>>(() => [
       )
     },
   },
+  {
+    title: t('problems.testdataCount'),
+    key: 'testdata_count',
+    width: 110,
+    render: (row) => {
+      const route = router.resolve({
+        name: 'problem-detail',
+        params: { displayId: row.display_id, tab: 'tests' },
+      })
+      const text = `${row.testdata_passed} / ${row.testdata_count}`
+      return h(
+        NTooltip,
+        null,
+        {
+          trigger: () =>
+            h(
+              NA,
+              {
+                href: route.href,
+                // 左键走路由跳转，不整页刷新；保留 href 以便中键 / 新标签打开
+                onClick: (e: MouseEvent) => {
+                  e.preventDefault()
+                  router.push(route)
+                },
+                style: 'text-decoration: none',
+              },
+              () => text,
+            ),
+          default: () => t('problems.testdataTip'),
+        },
+      )
+    },
+  },
+  { title: t('problems.generator'), key: 'generator', width: 100, render: flagRender('generator') },
+  { title: t('problems.validator'), key: 'validator', width: 100, render: flagRender('validator') },
+  { title: t('problems.solver'), key: 'solver', width: 100, render: flagRender('solver') },
+  { title: t('problems.checker'), key: 'checker', width: 100, render: flagRender('checker') },
   {
     title: t('problems.actions'),
     key: 'actions',

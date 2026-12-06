@@ -20,12 +20,17 @@
     "loginRequired": "请先登录后查看题目",
     "add": "新增题目",
     "actions": "操作",
-    "delete": "删除",
     "deleteConfirm": "确定删除该题目吗？其测试点、代码资源与测试数据将一并删除。",
     "created": "已创建",
     "deleted": "已删除",
     "titleLabel": "标题",
     "displayIdPattern": "字母或数字开头，仅限字母、数字、下划线和连字符",
+    "testdataCount": "测试数据",
+    "testdataTip": "已通过全部流程的测试点数 / 全部测试点数",
+    "generator": "Generator",
+    "validator": "Validator",
+    "solver": "Solver",
+    "checker": "Checker",
     "errFallback": "请求失败，请稍后重试"
   },
   "problem": {

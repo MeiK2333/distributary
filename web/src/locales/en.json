@@ -20,12 +20,17 @@
     "loginRequired": "Please sign in to view problems",
     "add": "New Problem",
     "actions": "Actions",
-    "delete": "Delete",
     "deleteConfirm": "Delete this problem? Its tests, code assets and test data will be removed as well.",
     "created": "Created",
     "deleted": "Deleted",
     "titleLabel": "Title",
     "displayIdPattern": "Starts with a letter or digit; letters, digits, underscore and hyphen only",
+    "testdataCount": "Tests",
+    "testdataTip": "Tests that passed the full pipeline / total tests",
+    "generator": "Generator",
+    "validator": "Validator",
+    "solver": "Solver",
+    "checker": "Checker",
     "errFallback": "Request failed, please try again later"
   },
   "problem": {

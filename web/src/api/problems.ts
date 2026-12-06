@@ -3,6 +3,13 @@ import { request } from './request'
 export interface ProblemBrief {
   display_id: string
   title: string
+  // 列表页摘要：testdata_passed 是通过全部流程的测试点数；四类资源要求已编译通过
+  testdata_count: number
+  testdata_passed: number
+  generator: boolean
+  validator: boolean
+  solver: boolean
+  checker: boolean
 }
 
 export interface ProblemPage {

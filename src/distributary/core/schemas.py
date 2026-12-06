@@ -28,6 +28,15 @@ class ProblemBrief(BaseModel):
 
     display_id: str
     title: str
+    # 列表页摘要：testdata_count 是全部测试点数，testdata_passed 是通过全部流程的数
+    # （有 validator 则需 validated 通过，否则跳过；solved 通过；checked 通过）
+    testdata_count: int = 0
+    testdata_passed: int = 0
+    # 四类资源要求已编译通过才算可用（Checker 在标准赛制下恒可用）
+    generator: bool = False
+    validator: bool = False
+    solver: bool = False
+    checker: bool = False
 
 
 class ProblemPage(BaseModel):
