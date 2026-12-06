@@ -37,6 +37,16 @@ def generator_run_dir(problem_id: int, generator_id: int, run_id: str) -> Path:
     return generator_dir(problem_id, generator_id) / run_id
 
 
+def attachments_dir(problem_id: int) -> Path:
+    """某个题目的全部附件：<testdata_dir>/<problem_id>/attachments/。"""
+    return Path(settings.testdata_dir).expanduser() / str(problem_id) / "attachments"
+
+
+def attachment_dir(problem_id: int, attachment_id: int) -> Path:
+    """单个附件的存放目录：<testdata_dir>/<problem_id>/attachments/<attachment_id>/。"""
+    return attachments_dir(problem_id) / str(attachment_id)
+
+
 def testexec_dir(problem_id: int) -> Path:
     """某个题目的全部批量执行结果：<testdata_dir>/<problem_id>/testexec/。"""
     return Path(settings.testdata_dir).expanduser() / str(problem_id) / "testexec"

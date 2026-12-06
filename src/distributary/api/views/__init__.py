@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from distributary.api.views import (
+    attachments,
     auth,
     code_assets,
     generator_runs,
@@ -13,6 +14,7 @@ from distributary.api.views import (
 api_router = APIRouter(prefix="/api")
 api_router.include_router(auth.router)
 api_router.include_router(problems.router)
+api_router.include_router(attachments.router)
 api_router.include_router(code_assets.router)
 api_router.include_router(generator_runs.router)
 api_router.include_router(validator_runs.router)

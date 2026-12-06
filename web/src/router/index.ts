@@ -1,5 +1,6 @@
 import { watch } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
+import type { RouteLocation, RouteLocationRaw, RouteRecordRaw } from 'vue-router'
 import HomeView from '@/views/HomeView.vue'
 import ProblemsView from '@/views/ProblemsView.vue'
 import ProblemDetailView from '@/views/ProblemDetailView.vue'
@@ -8,7 +9,7 @@ import { setPageTitle } from '@/utils/title'
 
 // meta.title 存 i18n key，afterEach 统一生成 "<页面名> - distributary"；
 // 题目详情页的动态标题（题目标题）由视图自行调用 setPageTitle 覆盖
-const routes = [
+const routes: RouteRecordRaw[] = [
   { path: '/', name: 'home', component: HomeView, meta: { title: 'menu.home' } },
   {
     path: '/problems',
@@ -17,12 +18,20 @@ const routes = [
     meta: { title: 'problems.title' },
   },
   {
-    // :tab 可选，缺省为 overview；tab 与题面渲染在同一视图内切换
-    path: '/problems/:displayId/:tab(overview|tests|generator|validator|solver|checker|attachments)?',
+    // :tab 必选，overview 也在路径里；tab 与题面渲染在同一视图内切换
+    path: '/problems/:displayId/:tab(overview|tests|generator|validator|solver|checker|attachments)',
     name: 'problem-detail',
     component: ProblemDetailView,
     // 加载前的回退标题，加载成功后由视图替换为题目标题
     meta: { title: 'problems.title' },
+  },
+  {
+    // /problems/:displayId 自动跳到 overview
+    path: '/problems/:displayId',
+    redirect: (to: RouteLocation): RouteLocationRaw => ({
+      name: 'problem-detail',
+      params: { ...to.params, tab: 'overview' },
+    }),
   },
 ]
 

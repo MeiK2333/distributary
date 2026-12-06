@@ -96,7 +96,7 @@ function flagRender(key: 'generator' | 'validator' | 'solver' | 'checker', tab: 
     const target = key === 'checker' && row.mode === 'standard' ? 'overview' : tab
     const route = router.resolve({
       name: 'problem-detail',
-      params: { displayId: row.display_id, ...(target === 'overview' ? {} : { tab: target }) },
+      params: { displayId: row.display_id, tab: target },
     })
     return h(
       NA,
@@ -122,7 +122,7 @@ const columns = computed<DataTableColumns<ProblemBrief>>(() => [
     render: (row) => {
       const route = router.resolve({
         name: 'problem-detail',
-        params: { displayId: row.display_id },
+        params: { displayId: row.display_id, tab: 'overview' },
       })
       return h(
         NA,
@@ -241,7 +241,7 @@ async function submitCreate() {
     message.success(t('problems.created'))
     router.push({
       name: 'problem-detail',
-      params: { displayId: problem.display_id },
+      params: { displayId: problem.display_id, tab: 'overview' },
     })
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) {

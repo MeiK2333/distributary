@@ -127,6 +127,21 @@ class Checker(CompileResultMixin, TimestampMixin, Base):
     )
 
 
+class Attachment(TimestampMixin, Base):
+    __tablename__ = "attachments"
+    # 同一题目的附件不允许重名，保证题面里的链接稳定
+    __table_args__ = (UniqueConstraint("problem_id", "name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(255))
+    # 单位：字节
+    size: Mapped[int] = mapped_column(default=0)
+    content_type: Mapped[str] = mapped_column(String(128), default="")
+    problem_id: Mapped[int] = mapped_column(
+        ForeignKey("problems.id", ondelete="CASCADE"), index=True
+    )
+
+
 class User(TimestampMixin, Base):
     __tablename__ = "users"
 

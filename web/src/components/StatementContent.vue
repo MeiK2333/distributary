@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import 'katex/dist/katex.min.css'
 import renderMathInElement from 'katex/contrib/auto-render'
 import type { DisplayFormat } from '@/api/problems'
+import { authorizeAttachmentHtml } from '@/api/attachments'
 import { renderStatement } from '@/utils/statement'
 
 const props = defineProps<{
@@ -12,7 +13,8 @@ const props = defineProps<{
 
 const host = ref<HTMLElement | null>(null)
 
-const html = computed(() => renderStatement(props.content, props.format))
+// 插入 DOM 前就在 src 里写好 token，避免 img 首次请求 401
+const html = computed(() => authorizeAttachmentHtml(renderStatement(props.content, props.format)))
 
 // plain 格式无需数学渲染
 function renderMath(): void {

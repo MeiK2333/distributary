@@ -4,7 +4,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
   NButton,
-  NEmpty,
   NForm,
   NFormItem,
   NInput,
@@ -34,6 +33,7 @@ import StatementContent from '@/components/StatementContent.vue'
 import TestsPane from '@/components/TestsPane.vue'
 import SingleCodeAssetPane from '@/components/SingleCodeAssetPane.vue'
 import SolverPane from '@/components/SolverPane.vue'
+import AttachmentsPane from '@/components/AttachmentsPane.vue'
 import DualContentView from '@/components/DualContentView.vue'
 import { setPageTitle } from '@/utils/title'
 
@@ -51,12 +51,13 @@ const activeTab = computed(() => {
   return subTabs.value.includes(tab as (typeof subTabs.value)[number]) ? tab : 'overview'
 })
 
-// tab 绑定路由：切 tab 即跳 /problems/:displayId/:tab（overview 不带段）
+// tab 绑定路由：切 tab 即跳 /problems/:displayId/:tab（含 overview）
 function switchTab(tab: string) {
   if (tab === activeTab.value) return
-  const params: { displayId: string; tab?: string } = { displayId: displayId.value }
-  if (tab !== 'overview') params.tab = tab
-  void router.push({ name: 'problem-detail', params })
+  void router.push({
+    name: 'problem-detail',
+    params: { displayId: displayId.value, tab },
+  })
 }
 const message = useMessage()
 
@@ -246,9 +247,12 @@ async function save() {
     savedTimer = window.setTimeout(() => {
       saved.value = false
     }, 2000)
-    // display_id 变了则同步路由，保证刷新 / 分享链接仍有效
+    // display_id 变了则同步路由，保证刷新 / 分享链接仍有效（保留当前 tab）
     if (updated.display_id !== prevDisplayId) {
-      router.replace({ name: 'problem-detail', params: { displayId: updated.display_id } })
+      router.replace({
+        name: 'problem-detail',
+        params: { displayId: updated.display_id, tab: activeTab.value },
+      })
     }
   } catch (err) {
     message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
@@ -417,7 +421,10 @@ async function save() {
           :kind="tab"
         />
         <SolverPane v-else-if="tab === 'solver'" :display-id="problem?.display_id ?? ''" />
-        <n-empty v-else :description="t('problem.tabPlaceholder')" style="padding: 48px 0" />
+        <AttachmentsPane
+          v-else-if="tab === 'attachments'"
+          :display-id="problem?.display_id ?? ''"
+        />
       </n-tab-pane>
     </n-tabs>
   </template>

@@ -306,6 +306,18 @@ class ValidatorRunOut(BaseModel):
     finished_at: datetime | None = None
 
 
+class AttachmentOut(BaseModel):
+    # 不含磁盘路径，路径纯属内部实现，不对外暴露
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    size: int
+    content_type: str
+    created_at: datetime
+    updated_at: datetime
+
+
 class UserCreate(BaseModel):
     username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     password: str = Field(min_length=6, max_length=128)

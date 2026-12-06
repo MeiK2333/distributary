@@ -19,10 +19,10 @@ class Settings(BaseSettings):
     # 单个测试数据文件的大小限制（字节），默认 64 MiB
     testdata_file_size_limit_bytes: int = 64 * 1024 * 1024
 
-    # 单个题目的附件数量限制，默认 100 个
-    attachment_count_limit: int = 100
-    # 单个附件的大小限制（字节），默认 64 MiB
-    attachment_file_size_limit_bytes: int = 64 * 1024 * 1024
+    # 单个题目的附件数量限制，默认 20 个
+    attachment_count_limit: int = 20
+    # 单个附件的大小限制（字节），默认 10 MiB
+    attachment_file_size_limit_bytes: int = 10 * 1024 * 1024
 
     # Generator 执行：单组时限（毫秒）与内存限额（KiB），与题目限额解耦
     generator_time_limit_ms: int = 10000
