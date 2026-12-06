@@ -33,6 +33,7 @@ class ProblemBrief(BaseModel):
     testdata_count: int = 0
     testdata_passed: int = 0
     # 四类资源要求已编译通过才算可用（Checker 在标准赛制下恒可用）
+    mode: JudgeMode = "standard"
     generator: bool = False
     validator: bool = False
     solver: bool = False

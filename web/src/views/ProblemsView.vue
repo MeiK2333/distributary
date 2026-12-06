@@ -87,9 +87,31 @@ const trashIcon = () =>
 const checkIcon = () =>
   h('svg', { ...iconProps, stroke: '#18a058' }, [h('path', { d: 'M5 13l4 4L19 7' })])
 
-// 可用性列：有则绿色对号，无则留空
-function flagRender(key: 'generator' | 'validator' | 'solver' | 'checker') {
-  return (row: ProblemBrief) => (row[key] ? checkIcon() : null)
+const crossIcon = () =>
+  h('svg', { ...iconProps, stroke: '#d03050' }, [h('path', { d: 'M6 6l12 12M18 6L6 18' })])
+
+// 可用性列：绿色对号或红色叉号，点击跳到对应 tab（标准模式的 Checker 跳概览）
+function flagRender(key: 'generator' | 'validator' | 'solver' | 'checker', tab: string) {
+  return (row: ProblemBrief) => {
+    const target = key === 'checker' && row.mode === 'standard' ? 'overview' : tab
+    const route = router.resolve({
+      name: 'problem-detail',
+      params: { displayId: row.display_id, ...(target === 'overview' ? {} : { tab: target }) },
+    })
+    return h(
+      NA,
+      {
+        href: route.href,
+        // 左键走路由跳转，不整页刷新；保留 href 以便中键 / 新标签打开
+        onClick: (e: MouseEvent) => {
+          e.preventDefault()
+          router.push(route)
+        },
+        style: 'text-decoration: none',
+      },
+      () => (row[key] ? checkIcon() : crossIcon()),
+    )
+  }
 }
 
 const columns = computed<DataTableColumns<ProblemBrief>>(() => [
@@ -127,6 +149,7 @@ const columns = computed<DataTableColumns<ProblemBrief>>(() => [
         params: { displayId: row.display_id, tab: 'tests' },
       })
       const text = `${row.testdata_passed} / ${row.testdata_count}`
+      const allPassed = row.testdata_count > 0 && row.testdata_passed === row.testdata_count
       return h(
         NTooltip,
         null,
@@ -141,19 +164,19 @@ const columns = computed<DataTableColumns<ProblemBrief>>(() => [
                   e.preventDefault()
                   router.push(route)
                 },
-                style: 'text-decoration: none',
+                style: `text-decoration: none; color: ${allPassed ? '#18a058' : '#d03050'}`,
               },
-              () => text,
+              () => [allPassed ? checkIcon() : crossIcon(), ' ', text],
             ),
           default: () => t('problems.testdataTip'),
         },
       )
     },
   },
-  { title: t('problems.generator'), key: 'generator', width: 100, render: flagRender('generator') },
-  { title: t('problems.validator'), key: 'validator', width: 100, render: flagRender('validator') },
-  { title: t('problems.solver'), key: 'solver', width: 100, render: flagRender('solver') },
-  { title: t('problems.checker'), key: 'checker', width: 100, render: flagRender('checker') },
+  { title: t('problems.generator'), key: 'generator', width: 100, render: flagRender('generator', 'generator') },
+  { title: t('problems.validator'), key: 'validator', width: 100, render: flagRender('validator', 'validator') },
+  { title: t('problems.solver'), key: 'solver', width: 100, render: flagRender('solver', 'solver') },
+  { title: t('problems.checker'), key: 'checker', width: 100, render: flagRender('checker', 'checker') },
   {
     title: t('problems.actions'),
     key: 'actions',
