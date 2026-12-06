@@ -108,7 +108,8 @@ def list_tests(
     items = db.scalars(
         select(Test)
         .where(condition)
-        .order_by(Test.name, Test.id)
+        # 自然排序：先按名称长度再按名称，让 test5 排在 test10 前面
+        .order_by(func.length(Test.name), Test.name, Test.id)
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()
