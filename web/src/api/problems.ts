@@ -61,6 +61,19 @@ export function listProblems(page: number, pageSize: number): Promise<ProblemPag
   return request<ProblemPage>(`/api/problems?page=${page}&page_size=${pageSize}`)
 }
 
+export interface ProblemCreate {
+  display_id: string
+  title: string
+}
+
+export function createProblem(payload: ProblemCreate): Promise<ProblemDetail> {
+  return request<ProblemDetail>('/api/problems', { method: 'POST', body: payload })
+}
+
+export function deleteProblem(displayId: string): Promise<void> {
+  return request<void>(`/api/problems/${encodeURIComponent(displayId)}`, { method: 'DELETE' })
+}
+
 export type TestSource = 'manual' | 'upload' | 'generator'
 
 export interface TestItem {

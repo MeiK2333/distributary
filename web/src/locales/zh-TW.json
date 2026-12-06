@@ -18,6 +18,14 @@
     "pageOf": "第 {page} / {total} 頁",
     "totalItems": "共 {total} 條",
     "loginRequired": "請先登入後查看題目",
+    "add": "新增題目",
+    "actions": "操作",
+    "delete": "刪除",
+    "deleteConfirm": "確定刪除該題目嗎？其測試點、程式碼資源與測試資料將一併刪除。",
+    "created": "已建立",
+    "deleted": "已刪除",
+    "titleLabel": "標題",
+    "displayIdPattern": "字母或數字開頭，僅限字母、數字、底線和連字符號",
     "errFallback": "請求失敗，請稍後重試"
   },
   "problem": {

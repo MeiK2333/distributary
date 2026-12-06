@@ -1,9 +1,29 @@
 <script setup lang="ts">
-import { computed, h, ref, watch } from 'vue'
+import { computed, h, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NA, NDataTable, useMessage, type DataTableColumns, type PaginationProps } from 'naive-ui'
+import {
+  NButton,
+  NForm,
+  NFormItem,
+  NInput,
+  NModal,
+  NPopconfirm,
+  NSpace,
+  NA,
+  NDataTable,
+  useMessage,
+  type DataTableColumns,
+  type FormInst,
+  type FormRules,
+  type PaginationProps,
+} from 'naive-ui'
 import { useRouter } from 'vue-router'
-import { listProblems, type ProblemBrief } from '@/api/problems'
+import {
+  createProblem,
+  deleteProblem,
+  listProblems,
+  type ProblemBrief,
+} from '@/api/problems'
 import { ApiError } from '@/api/request'
 import { useAuthModalStore } from '@/stores/authModal'
 
@@ -47,6 +67,22 @@ watch(
   },
 )
 
+// 图标按钮的 svg 内容（与 TestsPane 的内联 svg 风格一致，不引第三方图标库）
+const iconProps = {
+  viewBox: '0 0 24 24',
+  width: 16,
+  height: 16,
+  fill: 'none',
+  stroke: 'currentColor',
+  'stroke-width': 1.8,
+  'stroke-linecap': 'round' as const,
+  'stroke-linejoin': 'round' as const,
+  'aria-hidden': 'true',
+}
+
+const trashIcon = () =>
+  h('svg', iconProps, [h('path', { d: 'M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6' })])
+
 const columns = computed<DataTableColumns<ProblemBrief>>(() => [
   { title: t('problems.displayId'), key: 'display_id', width: 120 },
   {
@@ -72,7 +108,98 @@ const columns = computed<DataTableColumns<ProblemBrief>>(() => [
       )
     },
   },
+  {
+    title: t('problems.actions'),
+    key: 'actions',
+    width: 90,
+    render: (row) =>
+      h(
+        NPopconfirm,
+        { onPositiveClick: () => remove(row.display_id) },
+        {
+          trigger: () =>
+            h(
+              NButton,
+              {
+                size: 'small',
+                quaternary: true,
+                circle: true,
+                type: 'error',
+                onClick: () => undefined,
+              },
+              { icon: trashIcon },
+            ),
+          default: () => t('problems.deleteConfirm'),
+        },
+      ),
+  },
 ])
+
+// ---- 新增题目 ----
+
+const showCreate = ref(false)
+const creating = ref(false)
+const formRef = ref<FormInst | null>(null)
+const form = reactive({ display_id: '', title: '' })
+
+const rules = computed<FormRules>(() => ({
+  display_id: [
+    { required: true, message: t('problems.validateDisplayId') },
+    {
+      pattern: /^[A-Za-z0-9][A-Za-z0-9_-]*$/,
+      message: t('problems.displayIdPattern'),
+    },
+  ],
+  title: [{ required: true, message: t('problem.validateTitle') }],
+}))
+
+function openCreate() {
+  form.display_id = ''
+  form.title = ''
+  showCreate.value = true
+}
+
+async function submitCreate() {
+  try {
+    await formRef.value?.validate()
+  } catch {
+    return
+  }
+  creating.value = true
+  try {
+    const problem = await createProblem({ display_id: form.display_id, title: form.title })
+    showCreate.value = false
+    message.success(t('problems.created'))
+    router.push({
+      name: 'problem-detail',
+      params: { displayId: problem.display_id },
+    })
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      message.error(t('problems.loginRequired'))
+      authModalStore.open('login')
+      return
+    }
+    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+  } finally {
+    creating.value = false
+  }
+}
+
+async function remove(displayId: string) {
+  try {
+    await deleteProblem(displayId)
+    message.success(t('problems.deleted'))
+    load()
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      message.error(t('problems.loginRequired'))
+      authModalStore.open('login')
+      return
+    }
+    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+  }
+}
 
 const pagination = computed<PaginationProps>(() => ({
   page: page.value,
@@ -97,11 +224,37 @@ const pagination = computed<PaginationProps>(() => ({
 </script>
 
 <template>
-  <n-data-table
-    :columns="columns"
-    :data="items"
-    :loading="loading"
-    :pagination="pagination"
-    remote
-  />
+  <n-space vertical :size="12">
+    <n-space justify="end">
+      <n-button type="primary" @click="openCreate">{{ t('problems.add') }}</n-button>
+    </n-space>
+    <n-data-table
+      :columns="columns"
+      :data="items"
+      :loading="loading"
+      :pagination="pagination"
+      remote
+    />
+  </n-space>
+  <n-modal
+    v-model:show="showCreate"
+    preset="card"
+    :title="t('problems.add')"
+    style="width: 480px"
+  >
+    <n-form ref="formRef" :model="form" :rules="rules" label-placement="top">
+      <n-form-item :label="t('problems.displayId')" path="display_id">
+        <n-input v-model:value="form.display_id" :placeholder="t('problems.displayIdPattern')" />
+      </n-form-item>
+      <n-form-item :label="t('problems.titleLabel')" path="title">
+        <n-input v-model:value="form.title" />
+      </n-form-item>
+      <n-space justify="end">
+        <n-button @click="showCreate = false">{{ t('tests.cancel') }}</n-button>
+        <n-button type="primary" :loading="creating" @click="submitCreate">
+          {{ t('tests.create') }}
+        </n-button>
+      </n-space>
+    </n-form>
+  </n-modal>
 </template>
