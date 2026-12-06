@@ -7,6 +7,62 @@
     "toDark": "Switch to dark theme",
     "toLight": "Switch to light theme"
   },
+  "home": {
+    "tagline": "A full-lifecycle problem-setting platform, from statement to publishable test data",
+    "subtitle": "Generators, validators, solvers and checkers are managed in one place: generate, validate, solve and judge test data, then export it to many platforms, all from a single workbench.",
+    "cta": {
+      "enter": "Browse problems"
+    },
+    "flow": {
+      "title": "Workflow",
+      "statement": {
+        "title": "Statement",
+        "desc": "Markdown, HTML, LaTeX or plain text; images go to attachments"
+      },
+      "generator": {
+        "title": "Generator",
+        "desc": "Batch-generate inputs from command line templates"
+      },
+      "validator": {
+        "title": "Validator",
+        "desc": "Check every input for validity"
+      },
+      "solver": {
+        "title": "Solver",
+        "desc": "Run the standard solution to produce answers"
+      },
+      "checker": {
+        "title": "Checker",
+        "desc": "Special Judge; standard mode uses the built-in comparison"
+      },
+      "export": {
+        "title": "Export",
+        "desc": "Package the problem for OJs and ICPC"
+      }
+    },
+    "features": {
+      "title": "Highlights",
+      "sandbox": {
+        "title": "Multi-language sandbox",
+        "desc": "Isolated runtimes for Python, C++ and Java, bounded by each problem's time and memory limits"
+      },
+      "testlib": {
+        "title": "testlib ecosystem",
+        "desc": "C++ generators, validators and checkers can #include <testlib.h> directly"
+      },
+      "pipeline": {
+        "title": "Batch runs with live progress",
+        "desc": "Judge one test or all of them, generate and judge in one go; validation, solving and judging stream progress live"
+      },
+      "export": {
+        "title": "Multi-platform export",
+        "desc": "Package the whole problem for the target platform, one click to download"
+      }
+    },
+    "closing": {
+      "title": "Start setting your first problem"
+    }
+  },
   "problems": {
     "title": "Problems",
     "displayId": "ID",

@@ -7,6 +7,62 @@
     "toDark": "切换到暗色主题",
     "toLight": "切换到亮色主题"
   },
+  "home": {
+    "tagline": "从题面到可发布测试集的全流程出题平台",
+    "subtitle": "Generator、Validator、Solver、Checker 统一托管，测试数据的生成、校验、求解、判定与多平台导出都在一个工作台里完成。",
+    "cta": {
+      "enter": "进入题目列表"
+    },
+    "flow": {
+      "title": "出题流程",
+      "statement": {
+        "title": "题面",
+        "desc": "Markdown、HTML、LaTeX 或纯文本，配图走附件管理"
+      },
+      "generator": {
+        "title": "Generator",
+        "desc": "按命令行模板批量生成输入"
+      },
+      "validator": {
+        "title": "Validator",
+        "desc": "逐点校验输入的合法性"
+      },
+      "solver": {
+        "title": "Solver",
+        "desc": "标程求解，产出答案"
+      },
+      "checker": {
+        "title": "Checker",
+        "desc": "Special Judge 判定；标准赛制走内置比较"
+      },
+      "export": {
+        "title": "导出",
+        "desc": "打包成各 OJ 与 ICPC 的题目包"
+      }
+    },
+    "features": {
+      "title": "能力亮点",
+      "sandbox": {
+        "title": "多语言隔离沙盒",
+        "desc": "Python、C++、Java 各自独立的运行环境，按题目限额控制时间与内存"
+      },
+      "testlib": {
+        "title": "testlib 生态",
+        "desc": "C++ 的 Generator、Validator、Checker 可直接 #include <testlib.h>"
+      },
+      "pipeline": {
+        "title": "批量评测与实时进度",
+        "desc": "单点或全部评测，生成即评测；校验、求解、判定三段进度实时推送"
+      },
+      "export": {
+        "title": "多平台导出",
+        "desc": "按目标平台打包整题，一键下载题目包"
+      }
+    },
+    "closing": {
+      "title": "现在就开始出第一道题"
+    }
+  },
   "problems": {
     "title": "题目列表",
     "displayId": "编号",
