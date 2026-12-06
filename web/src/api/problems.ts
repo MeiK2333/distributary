@@ -135,6 +135,23 @@ export function createTest(
   })
 }
 
+/** 上传一对 .in / .ans 文件创建测试点（multipart）。 */
+export function uploadTest(
+  displayId: string,
+  name: string,
+  input: File,
+  output: File,
+): Promise<TestItem> {
+  const form = new FormData()
+  form.set('name', name)
+  form.set('input', input)
+  form.set('output', output)
+  return request<TestItem>(`/api/problems/${encodeURIComponent(displayId)}/tests/upload`, {
+    method: 'POST',
+    body: form,
+  })
+}
+
 export function updateTest(
   displayId: string,
   testId: number,

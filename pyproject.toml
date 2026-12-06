@@ -12,6 +12,7 @@ dependencies = [
     "celery[redis]>=5.5",
     "fastapi>=0.165.0",
     "loguru>=0.8.0",
+    "python-multipart>=0.0.20",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.3",
     "pyjwt>=2.15.1",

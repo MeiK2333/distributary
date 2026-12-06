@@ -35,6 +35,7 @@ import { streamSse } from '@/api/sse'
 import { useAuthModalStore } from '@/stores/authModal'
 import TestContentModal from '@/components/TestContentModal.vue'
 import GeneratorRunModal from '@/components/GeneratorRunModal.vue'
+import TestUploadModal from '@/components/TestUploadModal.vue'
 import type { CodeAssetItem } from '@/api/problems'
 
 const props = defineProps<{
@@ -643,6 +644,15 @@ function onGeneratorSaved() {
   emit('changed')
 }
 
+// ---- 文件上传：按文件名自动配对 .in / .ans ----
+
+const showUpload = ref(false)
+
+function onUploadSaved() {
+  load()
+  emit('changed')
+}
+
 // ---- 新增测试点 ----
 
 const addOptions = computed(() => [
@@ -655,8 +665,7 @@ function onAddSelect(key: string | number) {
   if (key === 'web') {
     openCreate()
   } else if (key === 'upload') {
-    // zip 上传尚未实现
-    message.info(t('tests.uploadTodo'))
+    showUpload.value = true
   } else if (key === 'generator') {
     if (generatorAsset.value === null) {
       // 没配 Generator：跳去 Generator tab，与历史行为一致
@@ -960,6 +969,7 @@ const pagination = computed<PaginationProps>(() => ({
     :test="viewBox"
     @saved="onSaved"
   />
+  <test-upload-modal v-model:show="showUpload" :display-id="displayId" @saved="onUploadSaved" />
   <generator-run-modal
     v-if="generatorAsset !== null"
     v-model:show="showGenRun"

@@ -3,7 +3,16 @@ from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    UploadFile,
+    status,
+)
 from loguru import logger
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -228,6 +237,64 @@ def create_test(
         in_size=in_path.stat().st_size,
         ans_size=ans_path.stat().st_size,
         problem_id=problem.id,
+    )
+    db.add(test)
+    db.commit()
+    return test
+
+
+@router.post(
+    "/{display_id}/tests/upload",
+    response_model=TestOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_test(
+    display_id: str,
+    input: Annotated[UploadFile, File()],
+    output: Annotated[UploadFile, File()],
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+    name: Annotated[str | None, Form()] = None,
+) -> Test:
+    """上传一对 .in / .ans 文件创建测试点；name 缺省取输入文件名的 stem。"""
+    problem = _get_problem_or_404(db, user, display_id)
+    count = (
+        db.scalar(
+            select(func.count()).select_from(Test).where(Test.problem_id == problem.id)
+        )
+        or 0
+    )
+    if count >= settings.testdata_count_limit:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, detail="testdata count limit reached"
+        )
+    test_name = (name or Path(input.filename or "").stem).strip()
+    if not test_name:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="test name is required")
+    if len(test_name) > 128:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="test name too long")
+    if test_name in _test_names(db, problem.id, exclude_id=None):
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="test name already exists")
+    limit = settings.testdata_file_size_limit_bytes
+    in_data = await input.read(limit + 1)
+    out_data = await output.read(limit + 1)
+    if len(in_data) > limit or len(out_data) > limit:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="test file too large")
+    base = Path(settings.testdata_dir).expanduser() / str(problem.id)
+    base.mkdir(parents=True, exist_ok=True)
+    stem = uuid4().hex
+    in_path = base / f"{stem}.in"
+    ans_path = base / f"{stem}.ans"
+    in_path.write_bytes(in_data)
+    ans_path.write_bytes(out_data)
+    test = Test(
+        name=test_name,
+        in_path=str(in_path),
+        ans_path=str(ans_path),
+        in_size=len(in_data),
+        ans_size=len(out_data),
+        problem_id=problem.id,
+        source="upload",
     )
     db.add(test)
     db.commit()
