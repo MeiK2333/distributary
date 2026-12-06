@@ -172,11 +172,9 @@ function startBuildWatch() {
 
   void (async () => {
     try {
-      await streamSse(
-        `/api/problems/${props.displayId}/${props.kind}/${id}/events`,
-        handleEvent,
-        { signal: controller.signal },
-      )
+      await streamSse(`/api/problems/${props.displayId}/${props.kind}/${id}/events`, handleEvent, {
+        signal: controller.signal,
+      })
     } catch {
       if (controller.signal.aborted) return
       // SSE 建立失败（非正常关闭）：回退到旧的轮询
@@ -311,9 +309,7 @@ const editIcon = () =>
   ])
 
 const trashIcon = () =>
-  h('svg', iconProps, [
-    h('path', { d: 'M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6' }),
-  ])
+  h('svg', iconProps, [h('path', { d: 'M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6' })])
 
 const saveIcon = () =>
   h('svg', iconProps, [
@@ -321,8 +317,7 @@ const saveIcon = () =>
     h('path', { d: 'M17 21v-8H7v8M7 3v5h8' }),
   ])
 
-const cancelIcon = () =>
-  h('svg', iconProps, [h('path', { d: 'M18 6L6 18M6 6l12 12' })])
+const cancelIcon = () => h('svg', iconProps, [h('path', { d: 'M18 6L6 18M6 6l12 12' })])
 </script>
 
 <template>

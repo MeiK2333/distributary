@@ -68,7 +68,7 @@ const cancelIcon = icon('<path d="M18 6L6 18M6 6l12 12" />')
 
 <template>
   <div class="dual-view">
-    <div v-for="field in (['input', 'output'] as const)" :key="field" class="dual-cell">
+    <div v-for="field in ['input', 'output'] as const" :key="field" class="dual-cell">
       <div class="dual-cell-header">
         <span>{{ t(field === 'input' ? 'problem.inputFormat' : 'problem.outputFormat') }}</span>
         <div class="dual-cell-actions">
