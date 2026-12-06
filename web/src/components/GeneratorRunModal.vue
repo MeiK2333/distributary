@@ -91,7 +91,7 @@ const groupColumns = computed<DataTableColumns<RunGroup>>(() => {
   ]
   // 执行中追加时间线列：生成 → 校验 → 求解 → 判定，随进度事件逐节点点亮
   if (running.value) {
-    cols.push({ title: t('tests.timeline'), key: 'timeline', width: 170, render: timelineCell })
+    cols.push({ title: t('tests.genTimeline'), key: 'timeline', width: 170, render: timelineCell })
   }
   cols.push(
     {
