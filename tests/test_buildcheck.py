@@ -13,16 +13,25 @@ class _Boom(RiverError):
     pass
 
 
-def _fake_build(monkeypatch: pytest.MonkeyPatch, outcome: object) -> None:
-    """把 buildcheck 里的 get_river / build 换成假实现；outcome 是返回值或要抛的异常。"""
-    monkeypatch.setattr(buildcheck, "get_river", lambda key: object())
+def _fake_build(monkeypatch: pytest.MonkeyPatch, outcome: object) -> list[object]:
+    """把 buildcheck 里的 get_river / get_or_build / release 换成假实现。
 
-    def fake_build(river, language, code):
+    outcome 是 get_or_build 的返回值或要抛的异常；返回记录 release 调用的列表。
+    """
+    monkeypatch.setattr(buildcheck, "get_river", lambda key: object())
+    released: list[object] = []
+
+    def fake_get_or_build(river, language, code):
         if isinstance(outcome, BaseException):
             raise outcome
         return outcome
 
-    monkeypatch.setattr(buildcheck, "build", fake_build)
+    def fake_release(program):
+        released.append(program)
+
+    monkeypatch.setattr(buildcheck, "get_or_build", fake_get_or_build)
+    monkeypatch.setattr(buildcheck, "release", fake_release)
+    return released
 
 
 def test_unknown_language_is_error() -> None:
@@ -32,15 +41,14 @@ def test_unknown_language_is_error() -> None:
     assert "rust" in out["error"]
 
 
-def test_build_ok_drops_artifact_dir(
+def test_build_ok_releases_program(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     directory = tmp_path / "build"
     directory.mkdir()
     (directory / "main").write_bytes(b"")
-    _fake_build(
-        monkeypatch, Program(language=LANGUAGES["cpp"], dir=directory, files={})
-    )
+    program = Program(language=LANGUAGES["cpp"], dir=directory, files={})
+    released = _fake_build(monkeypatch, program)
 
     out = buildcheck.check("cpp", "int main(){}")
 
@@ -51,8 +59,9 @@ def test_build_ok_drops_artifact_dir(
         "time_ms": 0,
         "memory_bytes": 0,
     }
-    # 产物只在构建期用一次
-    assert not directory.exists()
+    # 编译检查是「预热」：产物归还缓存，不再当场删除
+    assert released == [program]
+    assert directory.exists()
 
 
 def test_build_failure_returns_log(monkeypatch: pytest.MonkeyPatch) -> None:

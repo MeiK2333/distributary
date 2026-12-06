@@ -132,7 +132,6 @@ def test_asset_snapshot_unfinished_when_idle(
 def test_run_snapshot_incomplete_then_result(
     db: Session, seeded: tuple[User, Problem, DbTest], tmp_path: Path
 ) -> None:
-    from distributary.core.models import Validator
     from distributary.core.paths import validator_run_dir
 
     user, problem, _test = seeded
@@ -158,7 +157,6 @@ def test_run_snapshot_incomplete_then_result(
 def test_run_snapshot_rejects_bad_run_id(
     db: Session, seeded: tuple[User, Problem, DbTest]
 ) -> None:
-    from distributary.core.models import Validator
 
     user, problem, _test = seeded
     validator = Validator(language="python", code="print(1)", problem_id=problem.id)

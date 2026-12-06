@@ -1,4 +1,3 @@
-import shutil
 import tempfile
 from pathlib import Path
 
@@ -11,12 +10,12 @@ from distributary.core.db import SessionLocal
 from distributary.core.languages import LANGUAGES
 from distributary.core.models import Checker, Problem, Solver, Test, Validator
 from distributary.core.verdict import Verdict
+from distributary.worker.artifact_cache import get_or_build, release
 from distributary.worker.checker import compare
 from distributary.worker.runner import (
     BuildFailure,
     Limits,
     Program,
-    build,
     judge,
     run,
     run_command,
@@ -130,9 +129,11 @@ def _pipeline(snapshot: dict) -> dict:
     checked_id = snapshot["checker_id"] if snapshot["special"] else None
 
     # 1. 校验输入：exit 0 即合法，否则（含 validator 自身故障）一律视为未通过
-    vprog = _build(river, snapshot["validator"])
-    v_result = run(river, vprog, in_path, limits=limits)
-    shutil.rmtree(vprog.dir, ignore_errors=True)
+    vprog = _acquire(river, snapshot["validator"])
+    try:
+        v_result = run(river, vprog, in_path, limits=limits)
+    finally:
+        release(vprog)
     if v_result.exit_code != 0:
         # validator 试过但没通过：保留外键作为失败信号，后续步骤不执行
         _write_result(
@@ -150,41 +151,48 @@ def _pipeline(snapshot: dict) -> dict:
 
     # 2. 标程求解：非 AC（TLE / MLE / RE / OLE）即未通过
     sriver = get_river(LANGUAGES[snapshot["solver"][0]].key)
-    sprog = _build(sriver, snapshot["solver"])
-    s_result = run(sriver, sprog, in_path, limits=limits)
-    if judge(s_result, LANGUAGES[snapshot["solver"][0]]) is not Verdict.ACCEPTED:
-        shutil.rmtree(sprog.dir, ignore_errors=True)
-        # checker 未执行到，不更新
+    sprog = _acquire(sriver, snapshot["solver"])
+    try:
+        s_result = run(sriver, sprog, in_path, limits=limits)
+        if judge(s_result, LANGUAGES[snapshot["solver"][0]]) is not Verdict.ACCEPTED:
+            # checker 未执行到，不更新
+            _write_result(
+                test_id,
+                _conclusion(
+                    True,
+                    snapshot["validator_id"],
+                    False,
+                    snapshot["solver_id"],
+                    None,
+                    None,
+                ),
+            )
+            return
         _write_result(
             test_id,
             _conclusion(
-                True, snapshot["validator_id"], False, snapshot["solver_id"], None, None
+                True, snapshot["validator_id"], True, snapshot["solver_id"], None, None
             ),
         )
-        return
-    _write_result(
-        test_id,
-        _conclusion(
-            True, snapshot["validator_id"], True, snapshot["solver_id"], None, None
-        ),
-    )
 
-    # 3. 判定：SPJ 走 checker（argv：输入 / 输出 / 标准答案），标准赛制内置宽松比较
-    checked = False
-    if snapshot["special"]:
-        checked = _run_checker(snapshot, s_result, limits)
-    else:
-        expected = snapshot["ans_path"].read_bytes()
-        checked = compare(s_result.stdout or b"", expected, strict=False)
-    shutil.rmtree(sprog.dir, ignore_errors=True)
-    _write_result(test_id, _conclusion(None, None, None, None, checked, checked_id))
+        # 3. 判定：SPJ 走 checker（argv：输入 / 输出 / 标准答案），标准赛制内置宽松比较
+        if snapshot["special"]:
+            checked = _run_checker(snapshot, s_result, limits)
+        else:
+            expected = snapshot["ans_path"].read_bytes()
+            checked = compare(s_result.stdout or b"", expected, strict=False)
+        _write_result(test_id, _conclusion(None, None, None, None, checked, checked_id))
+    finally:
+        release(sprog)
 
 
-def _build(river: River, asset: tuple[str, str]) -> Program:
+def _acquire(river: River, asset: tuple[str, str]) -> Program:
+    """从产物缓存拿（或新构建）一个 Program；用完 release，不删目录。"""
     spec = LANGUAGES[asset[0]]
-    program = build(river, spec, asset[1])
+    program = get_or_build(river, spec, asset[1])
     if isinstance(program, BuildFailure):
-        # API 已确保编译通过，这里兜底（资产在提交后被改码且未重新编译）
+        # API 已确保编译通过，这里兜底（资产在提交后被改码且未重新编译）；
+        # 缓存按内容哈希做 key，改码后 key 变化会重新构建，一般到不了这里
         raise TypeError(f"asset build failed: {asset[0]}")
     return program
 
@@ -195,7 +203,7 @@ def _run_checker(snapshot: dict, solver_result: ExecResult, limits: Limits) -> b
         return False
     spec = LANGUAGES[checker[0]]
     criver = get_river(spec.key)
-    cprog = _build(criver, checker)
+    cprog = _acquire(criver, checker)
     try:
         with tempfile.TemporaryDirectory(prefix="dsh-exec-") as temporary:
             out_path = Path(temporary) / "output.txt"
@@ -221,7 +229,7 @@ def _run_checker(snapshot: dict, solver_result: ExecResult, limits: Limits) -> b
                 stderr_limit_bytes=limits.stderr_bytes,
             )
     finally:
-        shutil.rmtree(cprog.dir, ignore_errors=True)
+        release(cprog)
     # river 的 AC 只表示 exit 0；checker 的判定结论就是退出码是否为 0
     return result.exit_code == 0
 

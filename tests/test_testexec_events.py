@@ -16,13 +16,13 @@ def published(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[tuple]]:
         """随便赋值的假 Test 行。"""
 
     class _FakeDb:
-        def __enter__(self):  # noqa: ANN202
+        def __enter__(self):
             return self
 
         def __exit__(self, *_args: object) -> None:
             pass
 
-        def get(self, _model, _pk):  # noqa: ANN202
+        def get(self, _model, _pk):
             # 返回可赋值的假行，否则 _write_result 会按已删除提前返回
             return _FakeTest()
 

@@ -100,10 +100,13 @@ def _install(
     monkeypatch.setattr(validator, "get_river", lambda key: object())
     inputs: list[Path] = []
 
-    def fake_build(_river: object, _spec: object, _code: str) -> object:
+    def fake_get_or_build(_river: object, _spec: object, _code: str) -> object:
         if isinstance(build, BaseException):
             raise build
         return build
+
+    def fake_release(_program: object) -> None:
+        pass
 
     def fake_run(
         _river: object,
@@ -121,7 +124,8 @@ def _install(
             return run(input_path)
         return run if isinstance(run, ExecResult) else _result()
 
-    monkeypatch.setattr(validator, "build", fake_build)
+    monkeypatch.setattr(validator, "get_or_build", fake_get_or_build)
+    monkeypatch.setattr(validator, "release", fake_release)
     monkeypatch.setattr(validator, "run", fake_run)
     return inputs
 
@@ -169,8 +173,8 @@ def test_execute_validates_each_test(
     assert [case["name"] for case in result["cases"]] == ["case1", "case2"]
     assert [case["verdict"] for case in result["cases"]] == ["ACCEPTED", "ACCEPTED"]
     assert result["finished_at"]
-    # 构建产物用完即删
-    assert not (tmp_path / "build").exists()
+    # 产物归还缓存（fake release 是空操作，目录不再由调用方删除）
+    assert (tmp_path / "build").exists()
 
 
 def test_cases_follow_the_requested_order(

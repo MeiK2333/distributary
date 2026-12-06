@@ -1,4 +1,3 @@
-import shutil
 from dataclasses import asdict, dataclass
 from typing import Literal
 
@@ -9,7 +8,8 @@ from distributary.core import events
 from distributary.core.db import SessionLocal
 from distributary.core.languages import LANGUAGES
 from distributary.core.models import Checker, Generator, Solver, Validator
-from distributary.worker.runner import BuildFailure, build
+from distributary.worker.artifact_cache import get_or_build, release
+from distributary.worker.runner import BuildFailure
 from distributary.worker.sandbox import get_river
 
 
@@ -31,7 +31,8 @@ def check(language: str, code: str) -> dict:
     if spec is None:
         return asdict(BuildCheck(status="error", error=f"语言未注册：{language}"))
     try:
-        outcome = build(get_river(spec.key), spec, code)
+        # 产物进进程内缓存，供后续 Validator / Tests 执行复用
+        outcome = get_or_build(get_river(spec.key), spec, code)
     except (RiverError, OSError) as exc:
         # 未 delegated / rootfs 缺失 / 评测机故障：算环境问题，不算代码问题
         return asdict(BuildCheck(status="error", error=f"{type(exc).__name__}: {exc}"))
@@ -44,8 +45,8 @@ def check(language: str, code: str) -> dict:
                 memory_bytes=outcome.memory_bytes,
             )
         )
-    # 产物只在构建期用一次，随即删掉
-    shutil.rmtree(outcome.dir, ignore_errors=True)
+    # 编译检查本身就是一次「预热」：产物留在缓存里，release 后引用归零、待复用
+    release(outcome)
     return asdict(BuildCheck(status="ok"))
 
 

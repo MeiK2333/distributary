@@ -1,6 +1,5 @@
 import json
 import os
-import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -25,7 +24,8 @@ from distributary.core.languages import LANGUAGES, Language
 from distributary.core.models import Test, Validator
 from distributary.core.paths import validator_run_dir
 from distributary.core.verdict import Verdict
-from distributary.worker.runner import BuildFailure, Limits, Program, build, judge, run
+from distributary.worker.artifact_cache import get_or_build, release
+from distributary.worker.runner import BuildFailure, Limits, Program, judge, run
 from distributary.worker.sandbox import get_river
 
 _RESULT_NAME = "result.json"
@@ -126,7 +126,7 @@ def _validate(
         return _blank("error", f"语言未注册：{language}")
     try:
         river = get_river(spec.key)
-        program = build(river, spec, code)
+        program = get_or_build(river, spec, code)
     except (RiverError, OSError) as exc:
         return _blank("error", f"{type(exc).__name__}: {exc}")
     if isinstance(program, BuildFailure):
@@ -160,7 +160,8 @@ def _validate(
         result["error"] = f"{type(exc).__name__}: {exc}"
         return result
     finally:
-        shutil.rmtree(program.dir, ignore_errors=True)
+        # 产物归还缓存（目录留给后续执行复用），不再由调用方删除
+        release(program)
     if any(case["verdict"] != Verdict.ACCEPTED.value for case in result["cases"]):
         result["status"] = "failed"
     return result
