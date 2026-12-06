@@ -41,6 +41,7 @@
     "tab_solver": "Solver",
     "tab_checker": "Checker",
     "tab_attachments": "附件",
+    "tab_export": "导出",
     "tabPlaceholder": "该部分即将上线",
     "notFoundTitle": "题目不存在",
     "notFoundDesc": "未找到编号为 {id} 的题目",
@@ -217,6 +218,45 @@
     "uploadEmpty": "没有可上传的文件",
     "uploadDone": "上传完成：{ok} 成功，{fail} 失败",
     "uploadAllFailed": "上传失败：{fail} 个附件未创建"
+  },
+  "export": {
+    "download": "导出",
+    "downloading": "打包中…",
+    "cards": {
+      "generic": {
+        "title": "通用整题包"
+      },
+      "codeforces": {
+        "title": "Codeforces（Polygon）"
+      },
+      "qduoj": {
+        "title": "QDUOJ"
+      },
+      "hydro": {
+        "title": "Hydro OJ"
+      },
+      "dmoj": {
+        "title": "DMOJ"
+      },
+      "uoj": {
+        "title": "UOJ"
+      },
+      "loj": {
+        "title": "LibreOJ（SYZOJ）"
+      },
+      "icpc": {
+        "title": "ICPC / Kattis / DOMjudge"
+      },
+      "hustoj": {
+        "title": "HUSTOJ（FPS）"
+      },
+      "vijos": {
+        "title": "Vijos（jd4）"
+      },
+      "cms": {
+        "title": "CMS（italy_yaml）"
+      }
+    }
   },
   "auth": {
     "loginTitle": "登录",

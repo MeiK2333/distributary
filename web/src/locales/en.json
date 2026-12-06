@@ -41,6 +41,7 @@
     "tab_solver": "Solver",
     "tab_checker": "Checker",
     "tab_attachments": "Attachments",
+    "tab_export": "Export",
     "tabPlaceholder": "This section is coming soon",
     "notFoundTitle": "Problem not found",
     "notFoundDesc": "No problem with display id {id}",
@@ -217,6 +218,45 @@
     "uploadEmpty": "No files to upload",
     "uploadDone": "Upload finished: {ok} succeeded, {fail} failed",
     "uploadAllFailed": "Upload failed: {fail} attachments not created"
+  },
+  "export": {
+    "download": "Export",
+    "downloading": "Packing…",
+    "cards": {
+      "generic": {
+        "title": "Generic package"
+      },
+      "codeforces": {
+        "title": "Codeforces (Polygon)"
+      },
+      "qduoj": {
+        "title": "QDUOJ"
+      },
+      "hydro": {
+        "title": "Hydro OJ"
+      },
+      "dmoj": {
+        "title": "DMOJ"
+      },
+      "uoj": {
+        "title": "UOJ"
+      },
+      "loj": {
+        "title": "LibreOJ (SYZOJ)"
+      },
+      "icpc": {
+        "title": "ICPC / Kattis / DOMjudge"
+      },
+      "hustoj": {
+        "title": "HUSTOJ (FPS)"
+      },
+      "vijos": {
+        "title": "Vijos (jd4)"
+      },
+      "cms": {
+        "title": "CMS (italy_yaml)"
+      }
+    }
   },
   "auth": {
     "loginTitle": "Sign in",

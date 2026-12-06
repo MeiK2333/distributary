@@ -19,7 +19,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     // :tab 必选，overview 也在路径里；tab 与题面渲染在同一视图内切换
-    path: '/problems/:displayId/:tab(overview|tests|generator|validator|solver|checker|attachments)',
+    path: '/problems/:displayId/:tab(overview|tests|generator|validator|solver|checker|attachments|export)',
     name: 'problem-detail',
     component: ProblemDetailView,
     // 加载前的回退标题，加载成功后由视图替换为题目标题

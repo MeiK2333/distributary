@@ -34,6 +34,7 @@ import TestsPane from '@/components/TestsPane.vue'
 import SingleCodeAssetPane from '@/components/SingleCodeAssetPane.vue'
 import SolverPane from '@/components/SolverPane.vue'
 import AttachmentsPane from '@/components/AttachmentsPane.vue'
+import ExportPane from '@/components/ExportPane.vue'
 import DualContentView from '@/components/DualContentView.vue'
 import { setPageTitle } from '@/utils/title'
 
@@ -73,7 +74,7 @@ watch(
 // 标准判定（standard）无 special judge，不显示 Checker；
 // 依据的是已保存的 problem.mode 而非右侧表单值，仅在加载 / 保存后生效
 const subTabs = computed(() => {
-  const tabs = ['tests', 'generator', 'validator', 'solver', 'checker', 'attachments'] as const
+  const tabs = ['tests', 'generator', 'validator', 'solver', 'checker', 'attachments', 'export'] as const
   return problem.value?.mode === 'standard' ? tabs.filter((tab) => tab !== 'checker') : [...tabs]
 })
 
@@ -416,7 +417,7 @@ async function save() {
           @goto="switchTab($event)"
         />
         <SingleCodeAssetPane
-          v-else-if="tab !== 'attachments' && tab !== 'solver'"
+          v-else-if="tab !== 'attachments' && tab !== 'solver' && tab !== 'export'"
           :display-id="problem?.display_id ?? ''"
           :kind="tab"
         />
@@ -425,6 +426,7 @@ async function save() {
           v-else-if="tab === 'attachments'"
           :display-id="problem?.display_id ?? ''"
         />
+        <ExportPane v-else-if="tab === 'export'" :display-id="problem?.display_id ?? ''" />
       </n-tab-pane>
     </n-tabs>
   </template>

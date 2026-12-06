@@ -70,3 +70,11 @@ LANGUAGES: dict[str, Language] = {
         ),
     )
 }
+
+
+def file_extension(language_key: str) -> str:
+    """语言的源文件扩展名（含点，如 .py），用于导出时按扩展名命名；未注册语言返回空串。"""
+    lang = LANGUAGES.get(language_key)
+    if lang is None:
+        return ""
+    return ("." + lang.source.rsplit(".", 1)[-1]) if "." in lang.source else ""
