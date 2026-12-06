@@ -27,9 +27,11 @@ import {
   type CodeAssetItem,
   type CodeAssetKind,
   type TestItem,
+  type ValidatorCaseResult,
   type ValidatorRun,
 } from '@/api/problems'
 import { ApiError } from '@/api/request'
+import { streamSse } from '@/api/sse'
 import { useAuthModalStore } from '@/stores/authModal'
 import CopyButton from '@/components/CopyButton.vue'
 
@@ -308,11 +310,17 @@ const validatePolling = ref(false)
 const validateError = ref('')
 const validateRun = ref<ValidatorRun | null>(null)
 let validateTimer: number | undefined
+// SSE 订阅的取消句柄；建立失败时回退到旧轮询
+let validateAbort: AbortController | null = null
 
 function stopValidatePolling() {
   if (validateTimer !== undefined) {
     window.clearTimeout(validateTimer)
     validateTimer = undefined
+  }
+  if (validateAbort !== null) {
+    validateAbort.abort()
+    validateAbort = null
   }
   validatePolling.value = false
 }
@@ -383,7 +391,8 @@ async function validate() {
   }
 }
 
-function pollValidate(validatorId: number, runId: string) {
+// 降级路径：SSE 不可用时按旧方式每 2s 轮询 run 结果
+function pollValidateFallback(validatorId: number, runId: string) {
   stopValidatePolling()
   validatePolling.value = true
   const deadline = Date.now() + VALIDATE_POLL_MS
@@ -412,6 +421,86 @@ function pollValidate(validatorId: number, runId: string) {
     }
   }
   validateTimer = window.setTimeout(tick, 2000)
+}
+
+// 订阅 run 进度 SSE：snapshot（未完成时 status=incomplete）/ progress（逐点）/ done（完整结果），
+// 超时上限 VALIDATE_POLL_MS，关闭弹窗或卸载时 abort
+function pollValidate(validatorId: number, runId: string) {
+  stopValidatePolling()
+  validatePolling.value = true
+  const controller = new AbortController()
+  validateAbort = controller
+  let finished = false
+  let timer: number | undefined
+
+  const finish = (after?: () => void) => {
+    if (finished) return
+    finished = true
+    if (timer !== undefined) {
+      window.clearTimeout(timer)
+      timer = undefined
+    }
+    controller.abort()
+    if (validateAbort === controller) validateAbort = null
+    validatePolling.value = false
+    after?.()
+  }
+
+  const handleEvent = (event: string, data: unknown) => {
+    if (typeof data !== 'object' || data === null) return
+    if (event === 'progress') {
+      // 逐点进度：validateRun 还没建出来就先造一个 incomplete 的临时对象，按 test_id 增量合并
+      const run = validateRun.value
+      if (run === null || run.status !== 'incomplete') return
+      const caseResult = (data as { case?: ValidatorCaseResult }).case
+      if (!caseResult) return
+      const existing = run.cases.find((item) => item.test_id === caseResult.test_id)
+      if (existing) Object.assign(existing, caseResult)
+      else run.cases.push(caseResult)
+      return
+    }
+    // snapshot / done：status 非 incomplete 即最终结果
+    const run = data as ValidatorRun
+    if (run.status === 'incomplete') return
+    finish(() => {
+      validateRun.value = run
+      validateError.value = ''
+    })
+  }
+
+  // 超时兜底（复用 validatePollTimeout 文案）
+  timer = window.setTimeout(() => {
+    finish()
+    validateError.value = t('codeAssets.validatePollTimeout')
+  }, VALIDATE_POLL_MS)
+
+  void (async () => {
+    try {
+      await streamSse(
+        `/api/problems/${props.displayId}/validator/${validatorId}/runs/${runId}/events`,
+        handleEvent,
+        { signal: controller.signal },
+      )
+      // 流已关闭但尚未收到结果（如错过 done）：回退到轮询兜底
+      if (!finished) {
+        if (timer !== undefined) {
+          window.clearTimeout(timer)
+          timer = undefined
+        }
+        if (validateAbort === controller) validateAbort = null
+        pollValidateFallback(validatorId, runId)
+      }
+    } catch {
+      if (controller.signal.aborted || finished) return
+      // SSE 建立失败（非正常关闭）：回退到旧的轮询实现
+      if (timer !== undefined) {
+        window.clearTimeout(timer)
+        timer = undefined
+      }
+      if (validateAbort === controller) validateAbort = null
+      pollValidateFallback(validatorId, runId)
+    }
+  })()
 }
 
 // 执行后按 test_id 把结果合进列表；没校验到的行（如执行期间被删的测试点）保持空白

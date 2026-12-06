@@ -29,6 +29,7 @@ import {
   type JudgeMode,
 } from '@/api/problems'
 import { ApiError } from '@/api/request'
+import { streamSse } from '@/api/sse'
 import { useAuthModalStore } from '@/stores/authModal'
 import TestContentModal from '@/components/TestContentModal.vue'
 
@@ -213,9 +214,10 @@ watch(() => props.displayId, loadReadiness, { immediate: true })
 // 前端轮询列表，按字段值 + 短路语义判断流程结束，不依赖时间戳 ----
 
 const runningIds = ref<Set<number>>(new Set())
-const EXECUTE_POLL_MS = 2000
 const EXECUTE_TIMEOUT_MS = 5 * 60 * 1000
 let pollTimer: ReturnType<typeof setInterval> | null = null
+// SSE 订阅的取消句柄；建立失败时回退到旧轮询
+let subscribeAbort: AbortController | null = null
 
 // 流程是否已结束：走到的每一步都有结论（非 NULL），短路步之后的不要求
 function pipelineDone(row: TestItem): boolean {
@@ -245,6 +247,14 @@ function stopPolling() {
   }
 }
 
+function stopSubscription() {
+  if (subscribeAbort !== null) {
+    subscribeAbort.abort()
+    subscribeAbort = null
+  }
+}
+
+// 降级路径：SSE 不可用时按旧方式每 2s 静默刷新列表
 function startPolling(testId: number) {
   const startedAt = Date.now()
   stopPolling()
@@ -267,7 +277,79 @@ function startPolling(testId: number) {
         message.error(t('tests.executeTimeout'))
       }
     })
-  }, EXECUTE_POLL_MS)
+  }, EXECUTE_POLL_MS_FALLBACK)
+}
+
+const EXECUTE_POLL_MS_FALLBACK = 2000
+
+// 订阅单行执行进度的 SSE 流：snapshot / progress / done 都按子集字段合并进行对象，
+// 按 pipelineDone 语义判定结束；超时或行被删时 abort
+function startSubscription(testId: number) {
+  const controller = new AbortController()
+  subscribeAbort = controller
+  let finished = false
+  let timer: number | undefined
+
+  const finish = (after?: () => void) => {
+    if (finished) return
+    finished = true
+    if (timer !== undefined) {
+      window.clearTimeout(timer)
+      timer = undefined
+    }
+    controller.abort()
+    if (subscribeAbort === controller) subscribeAbort = null
+    runningIds.value.delete(testId)
+    // 重新赋值触发 Set 的响应式更新
+    runningIds.value = new Set(runningIds.value)
+    after?.()
+  }
+
+  const handleEvent = (_event: string, data: unknown) => {
+    const row = items.value.find((item) => item.id === testId)
+    if (row && typeof data === 'object' && data !== null) Object.assign(row, data)
+    // 行不在了（被删或翻页）：停止等待（与旧轮询同语义）
+    if (!row) {
+      finish()
+      return
+    }
+    if (pipelineDone(row)) {
+      finish(() => message.success(t('tests.executed')))
+    }
+  }
+
+  // 超时兜底：SSE 事件不来也能触发
+  timer = window.setTimeout(() => {
+    finish(() => message.error(t('tests.executeTimeout')))
+  }, EXECUTE_TIMEOUT_MS)
+
+  void (async () => {
+    try {
+      await streamSse(
+        `/api/problems/${props.displayId}/tests/${testId}/events`,
+        handleEvent,
+        { signal: controller.signal },
+      )
+      // 流已正常关闭但流程尚未判定结束（如错过 done）：回退到轮询兜底
+      if (!finished) {
+        if (timer !== undefined) {
+          window.clearTimeout(timer)
+          timer = undefined
+        }
+        if (subscribeAbort === controller) subscribeAbort = null
+        startPolling(testId)
+      }
+    } catch {
+      if (controller.signal.aborted || finished) return
+      // SSE 建立失败（非正常关闭）：回退到旧的列表轮询
+      if (timer !== undefined) {
+        window.clearTimeout(timer)
+        timer = undefined
+      }
+      if (subscribeAbort === controller) subscribeAbort = null
+      startPolling(testId)
+    }
+  })()
 }
 
 async function runTest(row: TestItem) {
@@ -294,11 +376,14 @@ async function runTest(row: TestItem) {
   row.checker_id = null
   // 重新赋值触发 Set 的响应式更新
   runningIds.value = new Set(runningIds.value)
-  startPolling(row.id)
+  startSubscription(row.id)
 }
 
-// 组件销毁时停掉轮询
-onUnmounted(stopPolling)
+// 组件销毁时停掉订阅与轮询
+onUnmounted(() => {
+  stopSubscription()
+  stopPolling()
+})
 
 function actionsCell(row: TestItem) {
   const reason = runDisabledReason.value

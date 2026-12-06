@@ -5,6 +5,7 @@ import { NAlert, NButton, NPopconfirm, NSelect, NSwitch, NTag, useMessage } from
 import { createCodeAsset, deleteCodeAsset, getCodeAsset, updateCodeAsset } from '@/api/problems'
 import type { CodeAssetItem } from '@/api/problems'
 import { ApiError } from '@/api/request'
+import { streamSse } from '@/api/sse'
 import CopyButton from '@/components/CopyButton.vue'
 
 // 编辑器（CodeMirror）体积较大，按需加载
@@ -64,11 +65,17 @@ const buildLog = ref('')
 const POLL_INTERVAL_MS = 2000
 const POLL_TIMEOUT_MS = 120 * 1000
 let pollTimer: number | undefined
+// SSE 订阅的取消句柄；建立失败时回退到旧轮询
+let buildAbort: AbortController | null = null
 
 function stopBuildPolling() {
   if (pollTimer !== undefined) {
     window.clearTimeout(pollTimer)
     pollTimer = undefined
+  }
+  if (buildAbort !== null) {
+    buildAbort.abort()
+    buildAbort = null
   }
 }
 
@@ -124,7 +131,7 @@ const buildTagType = computed(() => {
 
 const buildText = computed(() => t(`codeAssets.build_${buildStatus.value}`))
 
-// 保存 / 加载后轮询编译结果：compiled 置 true 或 stderr 有内容即有结论
+// 降级路径：SSE 不可用时按旧方式轮询编译结果
 function startBuildPolling() {
   stopBuildPolling()
   buildStatus.value = 'building'
@@ -155,6 +162,68 @@ function startBuildPolling() {
     }
   }
   pollTimer = window.setTimeout(tick, POLL_INTERVAL_MS)
+}
+
+// 订阅编译进度 SSE（kind 固定 solver）：snapshot / done 带 { compiled, stderr }；
+// 收到 done 前保持 building，超时（POLL_TIMEOUT_MS）或卸载时 abort
+function startBuildWatch() {
+  stopBuildPolling()
+  buildStatus.value = 'building'
+  buildLog.value = ''
+  const id = assetId.value
+  if (id === null) return
+  const controller = new AbortController()
+  buildAbort = controller
+  let timer: number | undefined
+
+  const finish = (after?: () => void) => {
+    if (timer !== undefined) {
+      window.clearTimeout(timer)
+      timer = undefined
+    }
+    controller.abort()
+    if (buildAbort === controller) buildAbort = null
+    after?.()
+  }
+
+  const handleEvent = (_event: string, data: unknown) => {
+    if (typeof data !== 'object' || data === null) return
+    const { compiled, stderr } = data as { compiled?: boolean; stderr?: string }
+    if (compiled) {
+      finish(() => {
+        buildStatus.value = 'ok'
+        buildLog.value = ''
+      })
+    } else if (stderr) {
+      finish(() => {
+        buildStatus.value = 'failed'
+        buildLog.value = stderr
+      })
+    }
+    // progress（stage: compiling）可忽略，保持 building
+  }
+
+  // 超时兜底：状态留 building，重新进 tab 会按库里结果显示
+  timer = window.setTimeout(() => finish(), POLL_TIMEOUT_MS)
+
+  void (async () => {
+    try {
+      await streamSse(
+        `/api/problems/${props.displayId}/solver/${id}/events`,
+        handleEvent,
+        { signal: controller.signal },
+      )
+    } catch {
+      if (controller.signal.aborted) return
+      // SSE 建立失败（非正常关闭）：回退到旧的轮询
+      if (timer !== undefined) {
+        window.clearTimeout(timer)
+        timer = undefined
+      }
+      if (buildAbort === controller) buildAbort = null
+      startBuildPolling()
+    }
+  })()
 }
 
 // 只有期望 AC 且编译通过的 solver 才能设为标程（已是标程的保持可关闭）
@@ -190,8 +259,8 @@ async function save() {
       message.success(t('codeAssets.updated'))
       baseline.value = { ...payload }
       editing.value = false
-      // 保存即触发后台编译，轮询直到有结论
-      startBuildPolling()
+      // 保存即触发后台编译，订阅直到有结论
+      startBuildWatch()
     } else {
       await createCodeAsset(props.displayId, 'solver', payload)
       message.success(t('codeAssets.created'))

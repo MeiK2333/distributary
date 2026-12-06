@@ -4,6 +4,7 @@ from distributary.api.views import (
     auth,
     code_assets,
     problems,
+    tasks,
     test_executions,
     validator_runs,
 )
@@ -14,3 +15,4 @@ api_router.include_router(problems.router)
 api_router.include_router(code_assets.router)
 api_router.include_router(validator_runs.router)
 api_router.include_router(test_executions.router)
+api_router.include_router(tasks.router)

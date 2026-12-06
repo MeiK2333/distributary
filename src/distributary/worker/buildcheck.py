@@ -5,6 +5,7 @@ from typing import Literal
 from river import RiverError
 from sqlalchemy import select
 
+from distributary.core import events
 from distributary.core.db import SessionLocal
 from distributary.core.languages import LANGUAGES
 from distributary.core.models import Checker, Generator, Solver, Validator
@@ -69,10 +70,17 @@ def check_asset(kind: str, asset_id: int) -> str:
         item = db.scalar(select(model).where(model.id == asset_id))
         if item is None:
             return "missing"
+        events.publish("code_asset", asset_id, "progress", {"stage": "compiling"})
         result = check(item.language, item.code)
         item.compiled = result["status"] == "ok"
         # log 是编译器 stderr，error 是环境问题描述，都落到 stderr 供前端展示
         item.stderr = result.get("log") or result.get("error") or ""
         item.stdout = ""
         db.commit()
+    events.publish(
+        "code_asset",
+        asset_id,
+        "done",
+        {"compiled": item.compiled, "stderr": item.stderr},
+    )
     return result["status"]

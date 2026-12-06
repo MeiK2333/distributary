@@ -18,6 +18,7 @@ from river import (
 )
 from sqlalchemy import select
 
+from distributary.core import events
 from distributary.core.config import settings
 from distributary.core.db import SessionLocal
 from distributary.core.languages import LANGUAGES, Language
@@ -90,12 +91,15 @@ def execute(run_id: str, validator_id: int, test_ids: list[int]) -> None:
         # acks_late 重投 / 已有执行者：不写任何东西
         raise Ignore()
     try:
-        result = _validate(language, code, test_ids, tests)
+        result = _validate(run_id, language, code, test_ids, tests)
     except Exception as exc:  # 兜底：API 在等 result.json，不能让它干等超时
         logger.exception(f"validator run {run_id} 失败")
-        _write_result(directory, _blank("error", f"{type(exc).__name__}: {exc}"))
+        result = _blank("error", f"{type(exc).__name__}: {exc}")
+        _write_result(directory, result)
+        events.publish("validator_run", run_id, "done", result)
         raise
     _write_result(directory, result)
+    events.publish("validator_run", run_id, "done", result)
 
 
 def _claim(directory: Path) -> bool:
@@ -111,6 +115,7 @@ def _claim(directory: Path) -> bool:
 
 
 def _validate(
+    run_id: str,
     language: str,
     code: str,
     test_ids: list[int],
@@ -134,13 +139,20 @@ def _validate(
         }
         return result
 
+    events.publish("validator_run", run_id, "progress", {"stage": "build"})
     result = _blank()
     limits = limits_for()
     try:
         # 按提交时的顺序逐个校验，结果行与弹窗里的列表一一对应
         for test_id in test_ids:
-            result["cases"].append(
-                _run_case(river, program, spec, test_id, tests.get(test_id), limits)
+            case = _run_case(river, program, spec, test_id, tests.get(test_id), limits)
+            result["cases"].append(case)
+            # 逐点实时进度：index / total 与提交顺序一致，case 是完整结果行
+            events.publish(
+                "validator_run",
+                run_id,
+                "progress",
+                {"index": len(result["cases"]), "total": len(test_ids), "case": case},
             )
     except (RiverError, OSError) as exc:
         # 整轮级别的环境问题（评测机故障、磁盘写满等）：已完成的测试点保留

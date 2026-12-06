@@ -6,6 +6,7 @@ from loguru import logger
 from river import ExecResult, River
 from sqlalchemy import select
 
+from distributary.core import events
 from distributary.core.db import SessionLocal
 from distributary.core.languages import LANGUAGES
 from distributary.core.models import Checker, Problem, Solver, Test, Validator
@@ -139,6 +140,13 @@ def _pipeline(snapshot: dict) -> dict:
             _conclusion(False, snapshot["validator_id"], None, None, None, None),
         )
         return
+    # validator 通过的结论在库里要等 solver 一起写，事件这里先单独发一段，前端能实时看到第一节点变绿
+    events.publish(
+        "test",
+        test_id,
+        "progress",
+        {"validated": True, "validator_id": snapshot["validator_id"]},
+    )
 
     # 2. 标程求解：非 AC（TLE / MLE / RE / OLE）即未通过
     sriver = get_river(LANGUAGES[snapshot["solver"][0]].key)
@@ -238,3 +246,8 @@ def _write_result(test_id: int, result: dict) -> None:
             if value is not None:
                 setattr(test, key, value)
         db.commit()
+    # 事件只是库字段的镜像，字段名与 tests 表一致，前端按同样的短路语义消费；
+    # 写入「checked」非空结论即全程结束，发 done（注意：_conclusion 的键恒全在，要按值判断）
+    fields = {key: value for key, value in result.items() if value is not None}
+    event = "done" if fields.get("checked") is not None else "progress"
+    events.publish("test", test_id, event, fields)
