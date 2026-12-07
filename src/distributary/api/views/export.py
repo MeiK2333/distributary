@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
-from distributary.api.security import get_current_user
+from distributary.api.security import get_current_user, get_download_user
 from distributary.api.views.export_data import (
     ProblemData,
     asset_extension,
@@ -110,11 +110,14 @@ def list_export_formats(
 @router.get("/{display_id}/export")
 def export_problem(
     display_id: str,
-    user: Annotated[User, Depends(get_current_user)],
+    user: Annotated[User, Depends(get_download_user)],
     db: Annotated[Session, Depends(get_db)],
     format: Annotated[str, Query()] = "generic",
 ) -> Response:
-    """把整道题按指定平台格式打成 zip 下载；format 取 FORMATS 的 key。"""
+    """把整道题按指定平台格式打成 zip 下载；format 取 FORMATS 的 key。
+
+    鉴权走 get_download_user：前端直链下载（<a download> + ?token=）无法带请求头。
+    """
     spec = FORMATS.get(format)
     if spec is None:
         raise HTTPException(

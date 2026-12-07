@@ -160,6 +160,47 @@ def list_problems(
     return ProblemPage(items=items, total=total, page=page, page_size=page_size)
 
 
+@router.get("/{display_id}/readiness")
+def get_readiness(
+    display_id: str,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, bool]:
+    """执行链路的资源就绪状态（单个请求替代前端逐类轮询）。
+
+    generator / validator / checker 要求该类资源存在且编译通过；
+    solver 要求存在已编译且标记为标程的记录，口径与题目列表摘要一致。
+    """
+    problem = _get_problem_or_404(db, user, display_id)
+
+    def has_compiled(model: type[Generator] | type[Validator] | type[Checker]) -> bool:
+        return (
+            db.scalar(
+                select(model.id).where(
+                    model.problem_id == problem.id, model.compiled.is_(True)
+                )
+            )
+            is not None
+        )
+
+    solver_ready = (
+        db.scalar(
+            select(Solver.id).where(
+                Solver.problem_id == problem.id,
+                Solver.standard.is_(True),
+                Solver.compiled.is_(True),
+            )
+        )
+        is not None
+    )
+    return {
+        "generator": has_compiled(Generator),
+        "validator": has_compiled(Validator),
+        "solver": solver_ready,
+        "checker": has_compiled(Checker),
+    }
+
+
 @router.get("/{display_id}/tests", response_model=TestPage)
 def list_tests(
     display_id: str,

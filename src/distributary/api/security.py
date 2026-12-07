@@ -3,7 +3,7 @@ from typing import Annotated
 
 import bcrypt
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -54,6 +54,24 @@ def get_current_user(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="not authenticated")
     user_id = decode_access_token(credentials.credentials)
     user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="user not found")
+    return user
+
+
+def get_download_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+    db: Annotated[Session, Depends(get_db)],
+    token: Annotated[str | None, Query()] = None,
+) -> User:
+    """下载鉴权：Authorization 头或 ?token= 查询参数二选一。
+
+    查询参数是为了让浏览器直接发起的下载（<a download>、<img>）无法带请求头时也能工作。
+    """
+    raw = credentials.credentials if credentials is not None else token
+    if not raw:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="not authenticated")
+    user = db.get(User, decode_access_token(raw))
     if user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="user not found")
     return user

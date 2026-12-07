@@ -6,17 +6,15 @@ from fastapi import (
     Depends,
     File,
     HTTPException,
-    Query,
     UploadFile,
     status,
 )
 from fastapi.responses import FileResponse
-from fastapi.security import HTTPAuthorizationCredentials
 from loguru import logger
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from distributary.api.security import bearer, decode_access_token, get_current_user
+from distributary.api.security import get_current_user, get_download_user
 from distributary.api.views.problems import _get_problem_or_404
 from distributary.core.config import settings
 from distributary.core.db import get_db
@@ -123,22 +121,8 @@ def list_attachments(
     )
 
 
-def _get_download_user(
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-    db: Annotated[Session, Depends(get_db)],
-    token: Annotated[str | None, Query()] = None,
-) -> User:
-    """下载鉴权：Authorization 头或 ?token= 查询参数二选一。
-
-    查询参数是为了让题面里手动引用的图片 / 链接（<img> / <a> 无法带请求头）也能工作。
-    """
-    raw = credentials.credentials if credentials is not None else token
-    if not raw:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="not authenticated")
-    user = db.get(User, decode_access_token(raw))
-    if user is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="user not found")
-    return user
+# 实现在 security.get_download_user；这里保留旧名字供测试与路由引用
+_get_download_user = get_download_user
 
 
 @router.get("/{display_id}/attachments/{name}")
