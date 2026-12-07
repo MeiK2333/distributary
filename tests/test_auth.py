@@ -21,7 +21,9 @@ def db() -> Session:
     engine = create_engine("sqlite://")
     event.listen(engine, "connect", _enable_foreign_keys)
     Base.metadata.create_all(engine)
-    with sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)() as session:
+    with sessionmaker(
+        bind=engine, autoflush=False, expire_on_commit=False
+    )() as session:
         yield session
 
 
