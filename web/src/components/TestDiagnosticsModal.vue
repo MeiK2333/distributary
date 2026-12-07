@@ -109,14 +109,12 @@ const stages = computed(() => {
 .empty {
   margin: 24px 0;
   text-align: center;
-  color: var(--bg);
-  opacity: 0.7;
+  opacity: 0.65;
 }
 
 .empty-stream {
   margin: 12px 0;
-  color: var(--bg);
-  opacity: 0.7;
+  opacity: 0.65;
 }
 
 .stream-label {
