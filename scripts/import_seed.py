@@ -65,7 +65,8 @@ def api(
     elif json_body is not None:
         body = json.dumps(json_body).encode()
         headers["Content-Type"] = "application/json"
-    request = Request(  # noqa: base-url 来自命令行参数
+    # base-url 来自命令行参数
+    request = Request(
         BASE_URL + API_PREFIX + path, data=body, headers=headers, method=method
     )
     try:
