@@ -44,19 +44,20 @@ function clearState() {
   diagnostics.value = null
 }
 
-// 四个阶段的输出对：label 是 i18n key，stdout / stderr 取对应字段
+// 四个阶段固定展示：label 是 i18n key，stdout / stderr 取对应字段；
+// 某阶段无输出（未执行，或 validator 之类静默通过）时显示占位说明
 type StageKey = 'generator' | 'validator' | 'solver' | 'checker'
 
 const stages = computed(() => {
   const data = diagnostics.value
   if (!data) return []
-  return (['generator', 'validator', 'solver', 'checker'] as StageKey[])
-    .map((stage) => ({
+  return (['generator', 'validator', 'solver', 'checker'] as StageKey[]).map(
+    (stage) => ({
       stage,
       stdout: data[`${stage}_stdout`],
       stderr: data[`${stage}_stderr`],
-    }))
-    .filter((item) => item.stdout !== '' || item.stderr !== '')
+    }),
+  )
 })
 </script>
 
@@ -91,6 +92,9 @@ const stages = computed(() => {
             </div>
             <pre class="stream stream-error">{{ item.stderr }}</pre>
           </template>
+          <p v-if="item.stdout === '' && item.stderr === ''" class="empty-stream">
+            {{ t('tests.diagnosticsNone') }}
+          </p>
         </n-tab-pane>
       </n-tabs>
     </div>
@@ -105,6 +109,12 @@ const stages = computed(() => {
 .empty {
   margin: 24px 0;
   text-align: center;
+  color: var(--bg);
+  opacity: 0.7;
+}
+
+.empty-stream {
+  margin: 12px 0;
   color: var(--bg);
   opacity: 0.7;
 }

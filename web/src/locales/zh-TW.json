@@ -149,6 +149,7 @@
     "deleteConfirm": "確定刪除該測試點嗎？",
     "diagnosticsTitle": "執行診斷：{name}",
     "diagnosticsEmpty": "暫無診斷輸出：測試點尚未執行，或各階段均未產生輸出",
+    "diagnosticsNone": "該階段無輸出（未執行，或已靜默通過）",
     "diagnosticsStdout": "stdout（截前 8 KiB）",
     "diagnosticsStderr": "stderr（截前 8 KiB）",
     "stage_generator": "Generator",

@@ -149,6 +149,7 @@
     "deleteConfirm": "Delete this test?",
     "diagnosticsTitle": "Execution diagnostics: {name}",
     "diagnosticsEmpty": "No diagnostics yet: the test has not been executed, or no stage produced output",
+    "diagnosticsNone": "No output at this stage (not executed, or passed silently)",
     "diagnosticsStdout": "stdout (first 8 KiB)",
     "diagnosticsStderr": "stderr (first 8 KiB)",
     "stage_generator": "Generator",
