@@ -93,6 +93,12 @@ def wait_compiled(base: str, kind: str, asset_id: int, token: str) -> dict:
 
 def import_problem(directory: Path, token: str) -> None:
     meta = json.loads((directory / "problem.json").read_text(encoding="utf-8"))
+    # 重跑友好：同名旧题先删（不存在就忽略 404）
+    try:
+        api("DELETE", f"/problems/{meta['display_id']}", token=token)
+    except ApiError as exc:
+        if "404" not in str(exc):
+            raise
     has_checker = (directory / "checker.cpp").exists()
     problem = api(
         "POST",
@@ -120,9 +126,10 @@ def import_problem(directory: Path, token: str) -> None:
         create_asset("validator", directory / "validator.cpp")
     if has_checker:
         create_asset("checker", directory / "checker.cpp")
-    # 标程固定 solver.cpp；其余 solver.* 期望 AC；extra_solvers.json 按声明的期望导入
+    # 标程固定 solver.cpp；其余 solver.* 期望 AC；extra_solvers.json 按声明的期望导入。
+    # API 规定新建（未编译）solver 不能直接 standard，编译通过后再 PATCH 置标程
     standard = directory / "solver.cpp"
-    create_asset("solver", standard, standard=True, expected="AC")
+    create_asset("solver", standard, standard=False, expected="AC")
     for path in sorted(directory.glob("solver.*")):
         if path != standard:
             create_asset("solver", path, standard=False, expected="AC")
@@ -143,7 +150,15 @@ def import_problem(directory: Path, token: str) -> None:
                 f"[{problem['display_id']}] {kind} #{asset_id} 编译未通过："
                 f"{asset['stderr'][:2000]}"
             )
-    print(f"[{problem['display_id']}] {len(assets)} 个代码资源编译通过")
+    # 标程置位：solver.cpp 已编译，现在才能过 API 的 standard 校验
+    solver_cpp_id = next(asset_id for kind, asset_id in assets if kind == "solver")
+    api(
+        "PATCH",
+        f"{base}/solver/{solver_cpp_id}",
+        token=token,
+        json_body={"standard": True},
+    )
+    print(f"[{problem['display_id']}] {len(assets)} 个代码资源编译通过，标程已置位")
 
     # 测试点：tests/<n>.in / <n>.ans 成对上传
     pairs = sorted((directory / "tests").glob("*.in"))
