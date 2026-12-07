@@ -15,7 +15,7 @@ from river import (
     RootfsError,
     UserNamespaceDeniedError,
 )
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from distributary.core import events
 from distributary.core.config import settings
@@ -25,12 +25,18 @@ from distributary.core.models import Test, Validator
 from distributary.core.paths import validator_run_dir
 from distributary.core.verdict import Verdict
 from distributary.worker.artifact_cache import get_or_build, release
-from distributary.worker.runner import BuildFailure, Limits, Program, judge, run
+from distributary.worker.runner import (
+    BuildFailure,
+    Limits,
+    Program,
+    judge,
+    keep_output,
+    run,
+)
 from distributary.worker.sandbox import get_river
 
 _RESULT_NAME = "result.json"
 _LOCK_NAME = ".lock"
-_STDERR_KEEP_BYTES = 8 << 10
 # validator 不该有输出：stdout 给 1 MiB 上限，超限即 OLE
 _STDOUT_LIMIT_BYTES = 1 << 20
 # testlib 的 validator 用这些退出码表示「输入不合法」：_wa / _pe / _fail / 提前 EOF
@@ -210,10 +216,16 @@ def _run_case(
         exit_code=result.exit_code,
         signal=result.signal,
         message=result.error or "",
-        stderr=(result.stderr or b"")[:_STDERR_KEEP_BYTES].decode(
-            "utf-8", errors="replace"
-        ),
+        stderr=keep_output(result.stderr),
     )
+    # stderr 前 8 KiB 随行落库（tests.validator_stderr）；validator 不留 stdout
+    with SessionLocal() as db:
+        db.execute(
+            update(Test)
+            .where(Test.id == test_id)
+            .values(validator_stderr=row["stderr"])
+        )
+        db.commit()
     return row
 
 

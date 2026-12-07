@@ -69,7 +69,7 @@ def seeded(
     )
     db.add_all([validator, solver, checker])
     db.commit()
-    # 先给两个测试点写一份「全部通过」的执行结论
+    # 先给两个测试点写一份「全部通过」的执行结论与各阶段诊断输出
     for test in tests:
         test.validated = True
         test.validator_id = validator.id
@@ -77,6 +77,12 @@ def seeded(
         test.solver_id = solver.id
         test.checked = True
         test.checker_id = checker.id
+        test.generator_stdout = "gen-out"
+        test.generator_stderr = "gen-err"
+        test.validator_stderr = "val-err"
+        test.solver_stdout = "sol-out"
+        test.solver_stderr = "sol-err"
+        test.checker_stderr = "chk-err"
     db.commit()
     return user, problem, tests, validator, solver, checker
 
@@ -115,6 +121,11 @@ def test_updating_validator_resets_all_stages(
 
     for test in tests:
         assert _conclusion(test) == (None, None, None)
+        # 被重置阶段的诊断输出一并清空，generator 阶段的保留
+        assert test.validator_stdout == test.validator_stderr == ""
+        assert test.solver_stdout == test.solver_stderr == ""
+        assert test.checker_stdout == test.checker_stderr == ""
+        assert (test.generator_stdout, test.generator_stderr) == ("gen-out", "gen-err")
 
 
 def test_updating_standard_solver_keeps_validated(
@@ -186,6 +197,7 @@ def test_deleting_validator_resets_all_stages(
 
     for test in tests:
         assert _conclusion(test) == (None, None, None)
+        assert test.validator_stdout == test.validator_stderr == ""
 
 
 def test_updating_test_input_resets_only_that_test(
@@ -209,4 +221,78 @@ def test_updating_test_input_resets_only_that_test(
     )
 
     assert _conclusion(monkey_target) == (None, None, None)
+    # 数据被手改后全部阶段（含生成阶段）的诊断输出一并失效
+    assert monkey_target.generator_stdout == monkey_target.generator_stderr == ""
+    assert monkey_target.validator_stdout == monkey_target.validator_stderr == ""
+    assert monkey_target.solver_stdout == monkey_target.solver_stderr == ""
+    assert monkey_target.checker_stdout == monkey_target.checker_stderr == ""
     assert _conclusion(tests[1]) == (True, True, True)
+    assert (tests[1].generator_stdout, tests[1].generator_stderr) == (
+        "gen-out",
+        "gen-err",
+    )
+
+
+def test_updating_generator_code_clears_generation_outputs(
+    db: Session,
+    seeded: tuple[User, Problem, list[DbTest], Validator, Solver, Checker],
+) -> None:
+    from distributary.core.models import Generator
+
+    user, problem, tests, *_ = seeded
+    generator = Generator(
+        language="python", code="print(1)", problem_id=problem.id, compiled=True
+    )
+    db.add(generator)
+    db.commit()
+    for test in tests:
+        test.generator_id = generator.id
+    db.commit()
+
+    _patch_asset(
+        code_assets.router,
+        "/problems/{display_id}/generator/{item_id}",
+        user,
+        db,
+        generator.id,
+        {"code": "print(9)"},
+    )
+
+    for test in tests:
+        assert test.generator_id is None
+        assert test.generator_stdout == test.generator_stderr == ""
+
+
+def test_reset_execution_clears_stage_outputs_but_keeps_generator(
+    seeded: tuple[User, Problem, list[DbTest], Validator, Solver, Checker],
+) -> None:
+    from distributary.api.views.test_executions import _reset_execution
+
+    *_, tests, _, _, _ = seeded
+    test = tests[0]
+
+    _reset_execution(test)
+
+    assert test.validator_stdout == test.validator_stderr == ""
+    assert test.solver_stdout == test.solver_stderr == ""
+    assert test.checker_stdout == test.checker_stderr == ""
+    # 重跑执行不会重新生成输入，生成阶段的诊断保留
+    assert (test.generator_stdout, test.generator_stderr) == ("gen-out", "gen-err")
+
+
+def test_get_test_diagnostics_returns_stage_outputs(
+    db: Session,
+    seeded: tuple[User, Problem, list[DbTest], Validator, Solver, Checker],
+) -> None:
+    user, _problem, tests, *_ = seeded
+
+    out = _endpoint(
+        problems.router, "/problems/{display_id}/tests/{test_id}/diagnostics", "GET"
+    )("A", tests[0].id, user, db)
+
+    assert out.generator_stdout == "gen-out"
+    assert out.generator_stderr == "gen-err"
+    assert out.validator_stdout == ""
+    assert out.validator_stderr == "val-err"
+    assert out.solver_stdout == "sol-out"
+    assert out.checker_stderr == "chk-err"

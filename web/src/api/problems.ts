@@ -140,6 +140,29 @@ export function getTestContent(displayId: string, testId: number): Promise<TestC
   )
 }
 
+// ---- Tests 诊断输出：各执行阶段最近一次的 stdout / stderr（各截前 8 KiB）----
+
+export interface TestDiagnostics {
+  generator_id: number | null
+  validator_id: number | null
+  solver_id: number | null
+  checker_id: number | null
+  generator_stdout: string
+  generator_stderr: string
+  validator_stdout: string
+  validator_stderr: string
+  solver_stdout: string
+  solver_stderr: string
+  checker_stdout: string
+  checker_stderr: string
+}
+
+export function getTestDiagnostics(displayId: string, testId: number): Promise<TestDiagnostics> {
+  return request<TestDiagnostics>(
+    `/api/problems/${encodeURIComponent(displayId)}/tests/${testId}/diagnostics`,
+  )
+}
+
 export function deleteTest(displayId: string, testId: number): Promise<void> {
   return request<void>(`/api/problems/${encodeURIComponent(displayId)}/tests/${testId}`, {
     method: 'DELETE',

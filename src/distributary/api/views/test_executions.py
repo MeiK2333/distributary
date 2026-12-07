@@ -67,13 +67,23 @@ def _ensure_executable(
 
 
 def _reset_execution(test: Test) -> None:
-    """重置该行的执行状态：NULL = 未执行，前端据此 + 短路语义判断流程结束。"""
+    """重置该行的执行状态：NULL = 未执行，前端据此 + 短路语义判断流程结束。
+
+    阶段诊断输出一并清空（空串 = 未执行）；generator 阶段的输出不动，
+    重跑执行不会重新生成输入，生成时的诊断仍然有效。
+    """
     test.validated = None
     test.validator_id = None
+    test.validator_stdout = ""
+    test.validator_stderr = ""
     test.solved = None
     test.solver_id = None
+    test.solver_stdout = ""
+    test.solver_stderr = ""
     test.checked = None
     test.checker_id = None
+    test.checker_stdout = ""
+    test.checker_stderr = ""
 
 
 @router.post("", response_model=TestExecuteOut, status_code=status.HTTP_202_ACCEPTED)

@@ -40,6 +40,13 @@ class _Session:
     def scalars(self, _stmt: object) -> SimpleNamespace:
         return SimpleNamespace(all=lambda: self._tests)
 
+    def execute(self, _stmt: object) -> None:
+        # validator._run_case 会把 validator_stderr 落库，假会话记成空操作
+        self.executed = _stmt
+
+    def commit(self) -> None:
+        pass
+
 
 def _row(language: str = "python") -> SimpleNamespace:
     return SimpleNamespace(

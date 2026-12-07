@@ -27,7 +27,24 @@ class Problem(TimestampMixin, Base):
     style: Mapped[str] = mapped_column(String(16), default="acm")
 
 
-class Test(TimestampMixin, Base):
+class StageOutputMixin:
+    """各执行阶段（generator / validator / solver / checker）最近一次运行的诊断输出。
+
+    stdout / stderr 各截前 8 KiB 存库（截断在 worker 侧完成）；空串 = 未执行或该阶段
+    不产生输出（validator 不留 stdout，恒为空串）。提交执行时与结论字段一起重置。
+    """
+
+    generator_stdout: Mapped[str] = mapped_column(Text, default="")
+    generator_stderr: Mapped[str] = mapped_column(Text, default="")
+    validator_stdout: Mapped[str] = mapped_column(Text, default="")
+    validator_stderr: Mapped[str] = mapped_column(Text, default="")
+    solver_stdout: Mapped[str] = mapped_column(Text, default="")
+    solver_stderr: Mapped[str] = mapped_column(Text, default="")
+    checker_stdout: Mapped[str] = mapped_column(Text, default="")
+    checker_stderr: Mapped[str] = mapped_column(Text, default="")
+
+
+class Test(StageOutputMixin, TimestampMixin, Base):
     __tablename__ = "tests"
     __table_args__ = (UniqueConstraint("problem_id", "name"),)
 

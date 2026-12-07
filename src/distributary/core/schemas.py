@@ -160,6 +160,28 @@ class TestContentOut(BaseModel):
     output: str
 
 
+class TestDiagnosticsOut(BaseModel):
+    """单个测试点各执行阶段最近一次的运行诊断（stdout / stderr 各截前 8 KiB）。
+
+    空串 = 未执行或该阶段不产生输出；来源外键与结论字段一起返回，便于前端标注。
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    generator_id: int | None
+    validator_id: int | None
+    solver_id: int | None
+    checker_id: int | None
+    generator_stdout: str
+    generator_stderr: str
+    validator_stdout: str
+    validator_stderr: str
+    solver_stdout: str
+    solver_stderr: str
+    checker_stdout: str
+    checker_stderr: str
+
+
 # Generator / Validator / Checker 三类代码资源共用同一结构
 class CodeAssetOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)

@@ -48,6 +48,15 @@ def _decode(data: bytes | None) -> str:
     return data.decode("utf-8", errors="replace") if data else ""
 
 
+# 各执行阶段的诊断输出落库（tests 表 StageOutputMixin 字段）前的截断上限
+OUTPUT_KEEP_BYTES = 8 << 10
+
+
+def keep_output(data: bytes | None) -> str:
+    """阶段输出截断：只保留前 8 KiB 转 UTF-8 存库，None / 空输出一律空串。"""
+    return (data or b"")[:OUTPUT_KEEP_BYTES].decode("utf-8", errors="replace")
+
+
 def run_command(language: Language, limits: Limits) -> tuple[str, ...]:
     """把 {mem_mb} / {stack_mb} 填进运行命令。
 

@@ -34,6 +34,7 @@ import { ApiError } from '@/api/request'
 import { streamSse } from '@/api/sse'
 import { useAuthModalStore } from '@/stores/authModal'
 import TestContentModal from '@/components/TestContentModal.vue'
+import TestDiagnosticsModal from '@/components/TestDiagnosticsModal.vue'
 import GeneratorRunModal from '@/components/GeneratorRunModal.vue'
 import TestUploadModal from '@/components/TestUploadModal.vue'
 import type { CodeAssetItem } from '@/api/problems'
@@ -127,6 +128,16 @@ function onSaved() {
   emit('changed')
 }
 
+// ---- 诊断输出 ----
+
+const showDiag = ref(false)
+const diagBox = ref<TestItem | null>(null)
+
+function openDiag(row: TestItem) {
+  diagBox.value = row
+  showDiag.value = true
+}
+
 // ---- 删除 ----
 
 const deleting = ref(false)
@@ -162,6 +173,11 @@ const trashIcon = () =>
   h('svg', iconProps, [h('path', { d: 'M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6' })])
 
 const playIcon = () => h('svg', iconProps, [h('path', { d: 'M7 4l13 8-13 8z' })])
+
+const terminalIcon = () =>
+  h('svg', iconProps, [
+    h('path', { d: 'M4 5h16v14H4zM7 9l3 3-3 3M12 15h5' }),
+  ])
 
 // ---- 执行按钮的前置条件：Validator / 标程 Solver /（SPJ 时）Checker 均需编译通过 ----
 // 404 表示该资源还不存在，属预期；其余错误静默降级为禁用
@@ -616,6 +632,24 @@ function actionsCell(row: TestItem) {
   return h('div', { class: 'row-actions' }, [
     run,
     h(
+      NTooltip,
+      {},
+      {
+        trigger: () =>
+          h(
+            NButton,
+            {
+              size: 'small',
+              quaternary: true,
+              circle: true,
+              onClick: () => openDiag(row),
+            },
+            { icon: terminalIcon },
+          ),
+        default: () => t('tests.diagnosticsTitle', { name: row.name }),
+      },
+    ),
+    h(
       NPopconfirm,
       { onPositiveClick: () => remove(row) },
       {
@@ -875,7 +909,7 @@ const columns = computed<DataTableColumns<TestItem>>(() => {
     {
       title: t('tests.actions'),
       key: 'actions',
-      width: 120,
+      width: 150,
       render: actionsCell,
     },
   )
@@ -970,6 +1004,11 @@ const pagination = computed<PaginationProps>(() => ({
     :display-id="displayId"
     :test="viewBox"
     @saved="onSaved"
+  />
+  <test-diagnostics-modal
+    v-model:show="showDiag"
+    :display-id="displayId"
+    :test="diagBox"
   />
   <test-upload-modal v-model:show="showUpload" :display-id="displayId" @saved="onUploadSaved" />
   <generator-run-modal

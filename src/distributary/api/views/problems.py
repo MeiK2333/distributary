@@ -38,6 +38,7 @@ from distributary.core.schemas import (
     SampleOut,
     TestContentOut,
     TestCreate,
+    TestDiagnosticsOut,
     TestOut,
     TestPage,
     TestUpdate,
@@ -265,14 +266,23 @@ def update_test(
         test.ans_size = ans_path.stat().st_size
     for field, value in fields.items():
         setattr(test, field, value)
-    # 数据变了，旧的执行结论全部失效：三个节点连同来源外键一起置回未执行
+    # 数据变了，旧的执行结论与各阶段诊断输出全部失效：
+    # 三个节点连同来源外键一起置回未执行，诊断输出清空（含生成阶段）
     if "input" in payload.model_fields_set or "output" in payload.model_fields_set:
         test.validated = None
         test.validator_id = None
+        test.validator_stdout = ""
+        test.validator_stderr = ""
         test.solved = None
         test.solver_id = None
+        test.solver_stdout = ""
+        test.solver_stderr = ""
         test.checked = None
         test.checker_id = None
+        test.checker_stdout = ""
+        test.checker_stderr = ""
+        test.generator_stdout = ""
+        test.generator_stderr = ""
     db.commit()
     return test
 
@@ -379,6 +389,20 @@ def get_test_content(
         input=_read_test_file(test.in_path),
         output=_read_test_file(test.ans_path),
     )
+
+
+@router.get(
+    "/{display_id}/tests/{test_id}/diagnostics", response_model=TestDiagnosticsOut
+)
+def get_test_diagnostics(
+    display_id: str,
+    test_id: int,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> TestDiagnosticsOut:
+    """读取一个测试点各执行阶段最近一次的诊断输出（按需接口，不进列表页）。"""
+    test = _get_test_or_404(db, user, display_id, test_id)
+    return TestDiagnosticsOut.model_validate(test)
 
 
 @router.delete("/{display_id}/tests/{test_id}", status_code=status.HTTP_204_NO_CONTENT)

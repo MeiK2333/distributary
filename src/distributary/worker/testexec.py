@@ -23,6 +23,7 @@ from distributary.worker.runner import (
     Limits,
     Program,
     judge,
+    keep_output,
     run,
     run_command,
 )
@@ -148,11 +149,14 @@ def _pipeline(snapshot: dict, on_fields: Callable[[dict], None] | None = None) -
             v_result = run(river, vprog, in_path, limits=limits)
         finally:
             release(vprog)
+        # validator 不留 stdout，stderr 截前 8 KiB 落库；无论通过与否都随本次校验写库
+        validator_out = {"validator_stderr": keep_output(v_result.stderr)}
         if v_result.exit_code != 0:
             # validator 试过但没通过：保留外键作为失败信号，后续步骤不执行
             _write_result(
                 test_id,
-                _conclusion(False, snapshot["validator_id"], None, None, None, None),
+                _conclusion(False, snapshot["validator_id"], None, None, None, None)
+                | validator_out,
                 on_fields,
             )
             return
@@ -160,9 +164,12 @@ def _pipeline(snapshot: dict, on_fields: Callable[[dict], None] | None = None) -
         validated_fields = {
             "validated": True,
             "validator_id": snapshot["validator_id"],
+            **validator_out,
         }
         _emit(validated_fields, on_fields)
         events.publish("test", test_id, "progress", validated_fields)
+    else:
+        validator_out = {}
 
     # 2. 标程求解：非 AC（TLE / MLE / RE / OLE）即未通过；validated 只有校验过才写 True
     validated = True if snapshot["validator_id"] is not None else None
@@ -170,6 +177,10 @@ def _pipeline(snapshot: dict, on_fields: Callable[[dict], None] | None = None) -
     sprog = _acquire(sriver, snapshot["solver"])
     try:
         s_result = run(sriver, sprog, in_path, limits=limits)
+        solver_out = {
+            "solver_stdout": keep_output(s_result.stdout),
+            "solver_stderr": keep_output(s_result.stderr),
+        }
         if judge(s_result, LANGUAGES[snapshot["solver"][0]]) is not Verdict.ACCEPTED:
             # checker 未执行到，不更新
             _write_result(
@@ -181,7 +192,9 @@ def _pipeline(snapshot: dict, on_fields: Callable[[dict], None] | None = None) -
                     snapshot["solver_id"],
                     None,
                     None,
-                ),
+                )
+                | validator_out
+                | solver_out,
                 on_fields,
             )
             return
@@ -194,19 +207,22 @@ def _pipeline(snapshot: dict, on_fields: Callable[[dict], None] | None = None) -
                 snapshot["solver_id"],
                 None,
                 None,
-            ),
+            )
+            | validator_out
+            | solver_out,
             on_fields,
         )
 
         # 3. 判定：SPJ 走 checker（argv：输入 / 输出 / 标准答案），标准赛制内置宽松比较
         if snapshot["special"]:
-            checked = _run_checker(snapshot, s_result, limits)
+            checked, checker_out = _run_checker(snapshot, s_result, limits)
         else:
             expected = snapshot["ans_path"].read_bytes()
             checked = compare(s_result.stdout or b"", expected, strict=False)
+            checker_out = {}
         _write_result(
             test_id,
-            _conclusion(None, None, None, None, checked, checked_id),
+            _conclusion(None, None, None, None, checked, checked_id) | checker_out,
             on_fields,
         )
     finally:
@@ -233,11 +249,16 @@ def _acquire(river: River, asset: tuple[str, str]) -> Program:
     return program
 
 
-def _run_checker(snapshot: dict, solver_result: ExecResult, limits: Limits) -> bool:
-    """单点流水线的判定入口：自取自还 checker 产物后执行判定。"""
+def _run_checker(
+    snapshot: dict, solver_result: ExecResult, limits: Limits
+) -> tuple[bool, dict]:
+    """单点流水线的判定入口：自取自还 checker 产物后执行判定。
+
+    返回 (是否通过, 判定阶段输出字段)；checker 缺失时输出字段为空。
+    """
     checker = snapshot["checker"]
     if checker is None:  # special 但 checker 被并发删除
-        return False
+        return False, {}
     spec = LANGUAGES[checker[0]]
     criver = get_river(spec.key)
     cprog = _acquire(criver, checker)
@@ -263,8 +284,11 @@ def _exec_checker(
     ans_path: Path,
     output: bytes,
     limits: Limits,
-) -> bool:
-    """执行一次 checker（argv：输入 / 输出 / 标准答案），退出码 0 即判定通过。"""
+) -> tuple[bool, dict]:
+    """执行一次 checker（argv：输入 / 输出 / 标准答案），退出码 0 即判定通过。
+
+    返回 (是否通过, 判定阶段输出字段 stdout / stderr，各截前 8 KiB)。
+    """
     with tempfile.TemporaryDirectory(prefix="dsh-exec-") as temporary:
         out_path = Path(temporary) / "output.txt"
         out_path.write_bytes(output)
@@ -289,7 +313,11 @@ def _exec_checker(
             stderr_limit_bytes=limits.stderr_bytes,
         )
     # river 的 AC 只表示 exit 0；checker 的判定结论就是退出码是否为 0
-    return result.exit_code == 0
+    checked = result.exit_code == 0
+    return checked, {
+        "checker_stdout": keep_output(result.stdout),
+        "checker_stderr": keep_output(result.stderr),
+    }
 
 
 def _problem_limits(snapshot: dict) -> Limits:
@@ -598,15 +626,19 @@ def _run_stage_validate(
         )
         return False
     ok = result.exit_code == 0
-    # 外键 + false 即失败信号，与单点流水线同语义
-    _write_result(test_id, _conclusion(ok, validator_id, None, None, None, None))
+    # 外键 + false 即失败信号，与单点流水线同语义；validator 不留 stdout
+    validator_out = {"validator_stderr": keep_output(result.stderr)}
+    _write_result(
+        test_id,
+        _conclusion(ok, validator_id, None, None, None, None) | validator_out,
+    )
     _stage_event(
         run_id,
         "validate",
         index,
         total,
         test_id,
-        {"validated": ok, "validator_id": validator_id},
+        {"validated": ok, "validator_id": validator_id, **validator_out},
     )
     return ok
 
@@ -643,20 +675,34 @@ def _run_stage_solve(
             {"solved": False, "solver_id": solver_id},
         )
         return
+    solver_out = {
+        "solver_stdout": keep_output(result.stdout),
+        "solver_stderr": keep_output(result.stderr),
+    }
     if judge(result, spec) is not Verdict.ACCEPTED:
-        _write_result(test_id, _conclusion(None, None, False, solver_id, None, None))
+        _write_result(
+            test_id,
+            _conclusion(None, None, False, solver_id, None, None) | solver_out,
+        )
         _stage_event(
             run_id,
             "solve",
             index,
             total,
             test_id,
-            {"solved": False, "solver_id": solver_id},
+            {"solved": False, "solver_id": solver_id, **solver_out},
         )
         return
-    _write_result(test_id, _conclusion(None, None, True, solver_id, None, None))
+    _write_result(
+        test_id, _conclusion(None, None, True, solver_id, None, None) | solver_out
+    )
     _stage_event(
-        run_id, "solve", index, total, test_id, {"solved": True, "solver_id": solver_id}
+        run_id,
+        "solve",
+        index,
+        total,
+        test_id,
+        {"solved": True, "solver_id": solver_id, **solver_out},
     )
     if special:
         out_path = temporary / f"{test_id}.out"
@@ -684,7 +730,7 @@ def _run_stage_check(
 ) -> None:
     """判定一个测试点：checker 已由调用方构建好，这里只执行判定并回写结论。"""
     try:
-        checked = _exec_checker(
+        checked, checker_out = _exec_checker(
             criver,
             cprog,
             spec,
@@ -696,14 +742,17 @@ def _run_stage_check(
     except OSError as exc:
         logger.warning(f"测试点 {test_id} 判定执行失败：{exc}")
         checked = False
-    _write_result(test_id, _conclusion(None, None, None, None, checked, checker_id))
+        checker_out = {}
+    _write_result(
+        test_id, _conclusion(None, None, None, None, checked, checker_id) | checker_out
+    )
     _stage_event(
         run_id,
         "check",
         index,
         total,
         test_id,
-        {"checked": checked, "checker_id": checker_id},
+        {"checked": checked, "checker_id": checker_id, **checker_out},
     )
 
 

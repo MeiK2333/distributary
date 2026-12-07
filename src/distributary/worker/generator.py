@@ -22,13 +22,18 @@ from distributary.core.paths import generator_dir, generator_run_dir
 from distributary.core.verdict import Verdict
 from distributary.worker import testexec
 from distributary.worker.artifact_cache import get_or_build, release
-from distributary.worker.runner import BuildFailure, Limits, judge, run
+from distributary.worker.runner import (
+    BuildFailure,
+    Limits,
+    judge,
+    keep_output,
+    run,
+)
 from distributary.worker.sandbox import get_river
 
 _STATUS_NAME = "status.json"
 _PARAMS_NAME = "params.json"
 _LOCK_NAME = ".lock"
-_STDERR_KEEP_BYTES = 8 << 10
 
 
 def limits_for() -> Limits:
@@ -227,9 +232,7 @@ def _run_case(
             exit_code=gen_result.exit_code,
             signal=gen_result.signal,
             message=gen_result.error or "",
-            stderr=(gen_result.stderr or b"")[:_STDERR_KEEP_BYTES].decode(
-                "utf-8", errors="replace"
-            ),
+            stderr=keep_output(gen_result.stderr),
         )
         progress()
         return row
@@ -259,6 +262,9 @@ def _run_case(
         problem_id=problem.id,
         source="generator",
         generator_id=generator_id,
+        # 诊断输出随行落库：stdout 是输入内容本身，截前 8 KiB（全量在 .in 文件）
+        generator_stdout=keep_output(data),
+        generator_stderr=keep_output(gen_result.stderr),
     )
     with SessionLocal() as db:
         try:

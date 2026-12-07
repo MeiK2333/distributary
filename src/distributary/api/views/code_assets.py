@@ -49,15 +49,31 @@ def reset_test_stages(
     """把该题目全部测试点的执行结论置回未执行（NULL = 未执行）。
 
     置空某个节点时其后续节点一并置空（后续结论建立在旧资源的结果上，同样失效）；
-    调用方保证传参已是带级联的前缀，例如 validator=True 时 solver / checker 必然也是 True。
+    阶段诊断输出随结论一起清空。调用方保证传参已是带级联的前缀，
+    例如 validator=True 时 solver / checker 必然也是 True。
     """
     values: dict[str, object] = {}
     if validator:
-        values |= {"validated": None, "validator_id": None}
+        values |= {
+            "validated": None,
+            "validator_id": None,
+            "validator_stdout": "",
+            "validator_stderr": "",
+        }
     if solver:
-        values |= {"solved": None, "solver_id": None}
+        values |= {
+            "solved": None,
+            "solver_id": None,
+            "solver_stdout": "",
+            "solver_stderr": "",
+        }
     if checker:
-        values |= {"checked": None, "checker_id": None}
+        values |= {
+            "checked": None,
+            "checker_id": None,
+            "checker_stdout": "",
+            "checker_stderr": "",
+        }
     if values:
         db.execute(update(Test).where(Test.problem_id == problem_id).values(**values))
 
@@ -278,9 +294,11 @@ def _make_router(
             item.stderr = ""
             # 旧代码产出的测试点不再有效：断开 tests 表里指向本记录的来源外键
             column = getattr(Test, f"{kind}_id")
-            db.execute(
-                update(Test).where(column == item.id).values(**{f"{kind}_id": None})
-            )
+            values = {f"{kind}_id": None}
+            if kind == "generator":
+                # 旧 generator 的生成诊断随外键断开一并失效
+                values |= {"generator_stdout": "", "generator_stderr": ""}
+            db.execute(update(Test).where(column == item.id).values(**values))
             # 执行流水线用「当前」的资源：资源代码变了，对应节点及其后续结论全部失效
             if kind == "validator":
                 reset_test_stages(
