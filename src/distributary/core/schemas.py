@@ -61,6 +61,7 @@ class ProblemUpdate(BaseModel):
     format: DisplayFormat | None = None
     mode: JudgeMode | None = None
     style: JudgeStyle | None = None
+    template: bool | None = None
 
 
 class ProblemOut(BaseModel):
@@ -79,6 +80,8 @@ class ProblemOut(BaseModel):
     format: DisplayFormat
     mode: JudgeMode
     style: JudgeStyle
+    # 模板题标记只在题目详情里可见，列表摘要不关心
+    template: bool
     created_at: datetime
     updated_at: datetime
 

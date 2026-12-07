@@ -92,7 +92,13 @@ def wait_compiled(base: str, kind: str, asset_id: int, token: str) -> dict:
     raise ApiError(f"{kind} #{asset_id} 编译等待超时")
 
 
-def import_problem(directory: Path, token: str) -> None:
+def import_problem(
+    directory: Path,
+    token: str,
+    *,
+    start_id: int | None = None,
+    mark_template: bool = False,
+) -> None:
     meta = json.loads((directory / "problem.json").read_text(encoding="utf-8"))
     # 重跑友好：同名旧题先删（不存在就忽略 404）
     try:
@@ -181,14 +187,33 @@ def import_problem(directory: Path, token: str) -> None:
     deadline = time.monotonic() + BATCH_TIMEOUT
     while time.monotonic() < deadline:
         batch = api("GET", f"{base}/tests/execute-all/{run['run_id']}", token=token)
-        if batch["status"] != "incomplete":
-            if batch["status"] != "ok":
-                raise ApiError(
-                    f"[{problem['display_id']}] 批量执行未通过：{batch['error']}"
-                )
-            print(f"[{problem['display_id']}] 全量执行通过（run {run['run_id'][:8]}…）")
-            return
-        time.sleep(POLL_INTERVAL)
+        if batch["status"] == "incomplete":
+            time.sleep(POLL_INTERVAL)
+            continue
+        if batch["status"] != "ok":
+            raise ApiError(
+                f"[{problem['display_id']}] 批量执行未通过：{batch['error']}"
+            )
+        print(f"[{problem['display_id']}] 全量执行通过（run {run['run_id'][:8]}…）")
+        # 可选收尾：重编号 display_id、标记为模板题
+        patches: dict[str, object] = {}
+        if start_id is not None:
+            patches["display_id"] = str(start_id)
+        if mark_template:
+            patches["template"] = True
+        if patches:
+            api(
+                "PATCH",
+                f"/problems/{problem['display_id']}",
+                token=token,
+                json_body=patches,
+            )
+            print(
+                f"[{problem['display_id']}] 已改为 display_id="
+                f"{patches.get('display_id', problem['display_id'])}"
+                + ("，并标记为模板题" if mark_template else "")
+            )
+        return
     raise ApiError(f"[{problem['display_id']}] 批量执行等待超时")
 
 
@@ -198,6 +223,17 @@ def main() -> None:
     parser.add_argument("--base-url", default="http://127.0.0.1:8000")
     parser.add_argument("--username", default="admin")
     parser.add_argument("--password", required=True)
+    parser.add_argument(
+        "--start-id",
+        type=int,
+        default=None,
+        help="导入完成后把 display_id 依次重编号为 start-id, start-id+1, …",
+    )
+    parser.add_argument(
+        "--template",
+        action="store_true",
+        help="导入完成后把题目标记为模板题（新用户注册时自动复制一份）",
+    )
     args = parser.parse_args()
     BASE_URL = args.base_url.rstrip("/")
 
@@ -209,8 +245,13 @@ def main() -> None:
 
     problems = sorted(path for path in SEED_DIR.iterdir() if path.is_dir())
     print(f"导入 {len(problems)} 道种子题目：{[p.name for p in problems]}")
-    for directory in problems:
-        import_problem(directory, token)
+    for index, directory in enumerate(problems):
+        import_problem(
+            directory,
+            token,
+            start_id=args.start_id + index if args.start_id is not None else None,
+            mark_template=args.template,
+        )
 
 
 if __name__ == "__main__":

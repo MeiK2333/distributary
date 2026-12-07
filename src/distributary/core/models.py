@@ -25,6 +25,8 @@ class Problem(TimestampMixin, Base):
     mode: Mapped[str] = mapped_column(String(16), default="standard")
     # acm / oi
     style: Mapped[str] = mapped_column(String(16), default="acm")
+    # 模板题：新用户注册时自动整份复制一份归新用户（api/views/templates.py）
+    template: Mapped[bool] = mapped_column(default=False)
 
 
 class StageOutputMixin:

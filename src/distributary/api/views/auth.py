@@ -9,6 +9,7 @@ from distributary.api.security import (
     hash_password,
     verify_password,
 )
+from distributary.api.views.templates import copy_template_problems
 from distributary.core.db import get_db
 from distributary.core.models import User
 from distributary.core.schemas import TokenOut, UserCreate, UserLogin, UserOut
@@ -25,6 +26,8 @@ def register(payload: UserCreate, db: Annotated[Session, Depends(get_db)]) -> Us
     )
     db.add(user)
     db.commit()
+    # 注册即送模板题：复制失败只记日志，账号照常创建
+    copy_template_problems(db, user)
     return user
 
 
