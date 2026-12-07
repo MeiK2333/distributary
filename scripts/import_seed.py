@@ -20,6 +20,8 @@ from urllib.request import Request, urlopen
 SEED_DIR = Path(__file__).resolve().parent / "seed"
 # 文件后缀 -> 平台语言 key（core/languages.py）
 EXT_LANGUAGE = {".cpp": "cpp", ".py": "python", ".java": "java"}
+# API 根前缀（views/__init__.py 的 api_router prefix）
+API_PREFIX = "/api"
 # 单个资源等编译 / 一批执行等的上限（秒）
 COMPILE_TIMEOUT = 300
 BATCH_TIMEOUT = 600
@@ -63,8 +65,8 @@ def api(
     elif json_body is not None:
         body = json.dumps(json_body).encode()
         headers["Content-Type"] = "application/json"
-    request = Request(
-        BASE_URL + path, data=body, headers=headers, method=method
+    request = Request(  # noqa: base-url 来自命令行参数
+        BASE_URL + API_PREFIX + path, data=body, headers=headers, method=method
     )
     try:
         with urlopen(request, timeout=120) as response:
