@@ -181,12 +181,15 @@ def test_start_requires_compiled_standard_solver(
 
 
 def test_start_requires_checker_for_special(
-    seeded: tuple[User, Problem, Generator], db: Session
+    seeded: tuple[User, Problem, Generator],
+    db: Session,
+    task,
 ) -> None:
     user, problem, generator = seeded
     problem.mode = "special"
     _add_solver(db, problem)
     db.commit()
+    fake = task()
     with pytest.raises(HTTPException) as exc:
         _start(user, db, generator_id=generator.id)
     assert exc.value.status_code == 400
@@ -198,6 +201,7 @@ def test_start_requires_checker_for_special(
     db.commit()
     result = _start(user, db, generator_id=generator.id)
     assert result.run_id
+    assert len(fake.calls) == 1
 
 
 def test_start_rejects_empty_and_oversized_cases(
