@@ -22,5 +22,22 @@ export default defineConfigWithVueTs(
 
   ...pluginOxlint.buildFromOxlintConfigFile('.oxlintrc.json'),
 
+  {
+    name: 'app/restricted-imports',
+    files: ['**/*.{vue,ts,tsx}'],
+    ignores: ['src/components/code-editor/**'],
+    rules: {
+      // CodeMirror 只允许在 code-editor 封装内使用，业务组件一律走 CodeEditor.vue
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { group: ['@codemirror/*', 'codemirror'], message: '业务组件请使用 components/code-editor/CodeEditor.vue 封装。' },
+          ],
+        },
+      ],
+    },
+  },
+
   skipFormatting,
 )

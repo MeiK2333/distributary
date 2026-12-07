@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  commit-message:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 校验提交信息符合 Angular 规范
+        run: |
+          pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9./-]+\))?!?: .+'
+          failed=0
+          for sha in $(git rev-list --boundary origin/master..HEAD 2>/dev/null | grep -v '^-' || git log -1 --format=%H); do
+            subject=$(git log -1 --format=%s "$sha")
+            if ! echo "$subject" | grep -Eq "$pattern"; then
+              echo "不符合 Angular 提交规范: $sha $subject"
+              failed=1
+            fi
+          done
+          exit $failed
+
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: ruff format --check
+        run: uv run ruff format --check src tests
+      - name: ruff check
+        run: uv run ruff check --select I src tests
+      - name: pytest（沙盒用例自动 skip）
+        run: uv run pytest
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm type-check
+      - run: pnpm lint
+      - run: pnpm build
