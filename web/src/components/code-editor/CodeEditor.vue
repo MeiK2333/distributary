@@ -105,7 +105,7 @@ async function applyLanguage(key: string) {
 // 祖先元素（如 naive-ui 弹窗的入场动画）带 transform 的过渡结束后重新测量，
 // 否则会按缩放中的尺寸计算光标与坐标映射
 function onAncestorTransitionEnd(event: TransitionEvent) {
-  if (event.target instanceof Element && event.target.contains(host.value)) {
+  if (host.value && event.target instanceof Element && event.target.contains(host.value)) {
     view?.requestMeasure()
   }
 }
