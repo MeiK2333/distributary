@@ -6,7 +6,9 @@
   "common": {
     "copy": "Copy",
     "copyFailed": "Copy failed",
-    "fileNotChosen": "No file selected"
+    "fileNotChosen": "No file selected",
+    "language": "Language",
+    "help": "Documentation (testlib usage)"
   },
   "notFound": {
     "title": "Page not found",
@@ -140,6 +142,7 @@
     "format": "Statement format",
     "save": "Save",
     "saved": "Saved",
+    "unsavedHint": "Unsaved changes",
     "validateDisplayId": "Display ID is required",
     "validateTitle": "Title is required",
     "format_html": "HTML",
@@ -356,6 +359,9 @@
     "registerSubmit": "Sign up",
     "username": "Username",
     "usernameHint": "3-64 characters, letters, digits, underscore and hyphen only",
+    "passwordHint": "Password must be at least 6 characters",
+    "confirmPassword": "Confirm password",
+    "confirmMismatch": "Passwords do not match",
     "password": "Password",
     "toRegister": "No account? Sign up",
     "toLogin": "Already have an account? Sign in",

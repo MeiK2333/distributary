@@ -6,7 +6,9 @@
   "common": {
     "copy": "复制",
     "copyFailed": "复制失败",
-    "fileNotChosen": "未选择文件"
+    "fileNotChosen": "未选择文件",
+    "language": "语言",
+    "help": "帮助文档（testlib 用法）"
   },
   "notFound": {
     "title": "页面不存在",
@@ -140,6 +142,7 @@
     "format": "题面格式",
     "save": "保存",
     "saved": "已保存",
+    "unsavedHint": "有未保存的修改",
     "validateDisplayId": "请输入题目编号",
     "validateTitle": "请输入题目标题",
     "format_html": "HTML",
@@ -356,6 +359,9 @@
     "registerSubmit": "注册",
     "username": "用户名",
     "usernameHint": "3-64 个字符，仅限字母、数字、下划线和连字符",
+    "passwordHint": "密码至少 6 位",
+    "confirmPassword": "确认密码",
+    "confirmMismatch": "两次输入的密码不一致",
     "password": "密码",
     "toRegister": "没有账号？去注册",
     "toLogin": "已有账号？去登录",

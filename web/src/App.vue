@@ -11,6 +11,7 @@ import {
   NModal,
   NMenu,
   NA,
+  NTooltip,
   type MenuOption,
   darkTheme,
   zhCN,
@@ -66,17 +67,42 @@ function toggleTheme() {
   theme.value = theme.value === 'light' ? 'dark' : 'light'
 }
 
-const localeOptions = locales.map((item) => ({ label: item.label, key: item.value }))
+const localeOptions = computed(() =>
+  locales.map((item) => ({
+    label: item.label,
+    key: item.value,
+    disabled: item.value === locale.value,
+  })),
+)
 
 function chooseLocale(key: string | number) {
   locale.value = key as Locale
 }
+
+const currentLocaleLabel = computed(
+  () => locales.find((item) => item.value === locale.value)?.label ?? '',
+)
 
 // 退出：清 token（登录态经 session store 实时同步 UI）并回首页，避免当前页残留登录后数据
 function logout() {
   session.logout()
   if (route.path !== '/') router.push('/')
 }
+
+// 登录 / 注册成功：关掉弹框，回到唤起前的页面（未登录时被 401 打断的场景）
+function onAuthSuccess() {
+  const target = authModalStore.consumeRedirect()
+  authModalStore.close()
+  if (target && target !== route.fullPath) router.replace(target)
+}
+
+// modal 打开瞬间记录当前页面，登录成功后回跳；store 不反向依赖 router，在这里集中记录
+watch(
+  () => authModalStore.modal,
+  (mode, prev) => {
+    if (prev === null && mode !== null) authModalStore.setRedirect(route.fullPath)
+  },
+)
 
 // 顶部导航菜单：key 即路由路径
 const menuOptions = computed<MenuOption[]>(() => [
@@ -113,7 +139,7 @@ function onMenuSelect(key: string) {
   <n-config-provider :theme="naiveTheme" :locale="naiveLocale" :date-locale="naiveDateLocale">
     <n-message-provider placement="top">
       <n-dialog-provider>
-      <header class="topbar">
+      <header class="topbar" :class="{ 'topbar--interactive': authModalStore.modal !== null }">
         <div class="topbar-inner">
           <div class="topbar-left">
             <n-menu
@@ -125,65 +151,89 @@ function onMenuSelect(key: string) {
             />
           </div>
           <div class="topbar-right">
-            <n-dropdown
-              trigger="click"
-              :options="localeOptions"
-              :value="locale"
-              @select="chooseLocale"
-            >
-              <n-button quaternary circle aria-label="Language">
-                <template #icon>
-                  <svg
-                    class="theme-icon"
-                    aria-hidden="true"
-                    focusable="false"
-                    viewBox="0 0 24 24"
-                    fill="currentColor"
-                  >
-                    <path d="M0 0h24v24H0z" fill="none" />
-                    <path
-                      d="M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v1.99h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"
-                    />
-                  </svg>
-                </template>
-              </n-button>
-            </n-dropdown>
-            <n-button
-              quaternary
-              circle
-              :aria-label="theme === 'light' ? t('theme.toDark') : t('theme.toLight')"
-              @click="toggleTheme"
-            >
-              <template #icon>
-                <svg
-                  v-if="theme === 'light'"
-                  class="theme-icon"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
+            <n-tooltip>
+              <template #trigger>
+                <n-dropdown
+                  trigger="click"
+                  :options="localeOptions"
+                  :value="locale"
+                  @select="chooseLocale"
                 >
-                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-                </svg>
-                <svg
-                  v-else
-                  class="theme-icon"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <circle cx="12" cy="12" r="4" />
-                  <path
-                    d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"
-                  />
-                </svg>
+                  <n-button quaternary circle aria-label="Language">
+                    <template #icon>
+                      <svg
+                        class="theme-icon"
+                        aria-hidden="true"
+                        focusable="false"
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
+                      >
+                        <path d="M0 0h24v24H0z" fill="none" />
+                        <path
+                          d="M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v1.99h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"
+                        />
+                      </svg>
+                    </template>
+                  </n-button>
+                </n-dropdown>
               </template>
-            </n-button>
+              {{ t('common.language') }}：{{ currentLocaleLabel }}
+            </n-tooltip>
+            <n-tooltip>
+              <template #trigger>
+                <n-button
+                  quaternary
+                  circle
+                  :aria-label="theme === 'light' ? t('theme.toDark') : t('theme.toLight')"
+                  @click="toggleTheme"
+                >
+                  <template #icon>
+                    <svg
+                      v-if="theme === 'light'"
+                      class="theme-icon"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                    </svg>
+                    <svg
+                      v-else
+                      class="theme-icon"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <circle cx="12" cy="12" r="4" />
+                      <path
+                        d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"
+                      />
+                    </svg>
+                  </template>
+                </n-button>
+              </template>
+              {{ theme === 'light' ? t('theme.toDark') : t('theme.toLight') }}
+            </n-tooltip>
+            <n-tooltip>
+              <template #trigger>
+                <a
+                  class="help-link"
+                  href="https://oi-wiki.org/tools/testlib/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Help"
+                >
+                  ?
+                </a>
+              </template>
+              {{ t('common.help') }}
+            </n-tooltip>
             <template v-if="!session.loggedIn">
               <n-button quaternary @click="authModalStore.open('login')">
                 {{ t('auth.loginTitle') }}
@@ -192,9 +242,12 @@ function onMenuSelect(key: string) {
                 {{ t('auth.registerTitle') }}
               </n-button>
             </template>
-            <n-button v-else quaternary @click="logout">
-              {{ t('auth.logout') }}
-            </n-button>
+            <template v-else>
+              <span class="topbar-user">{{ session.username }}</span>
+              <n-button quaternary @click="logout">
+                {{ t('auth.logout') }}
+              </n-button>
+            </template>
           </div>
         </div>
       </header>
@@ -208,7 +261,7 @@ function onMenuSelect(key: string) {
       >
         <AuthForm
           :mode="authModalStore.modal === 'register' ? 'register' : 'login'"
-          @success="authModalStore.close()"
+          @success="onAuthSuccess"
           @switch-mode="authModalStore.open($event)"
         />
       </n-modal>
@@ -275,6 +328,37 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* auth modal 打开时顶栏保持在遮罩之上：自动弹出的登录框不应锁死顶栏
+  （naive-ui modal 的 z-index 从 2000 起递增，登录卡片垂直居中，不会与 48px 的顶栏重叠） */
+.topbar--interactive {
+  z-index: 3001;
+}
+
+.topbar-user {
+  color: var(--fg-muted);
+  font-size: 13px;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.help-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--fg-muted);
+  text-decoration: none;
+  font-size: 14px;
+}
+
+.help-link:hover {
+  color: var(--accent);
 }
 
 .theme-icon {

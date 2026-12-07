@@ -476,10 +476,13 @@ async function save() {
                 <n-input v-model:value="form.hint" type="textarea" :rows="2" />
               </n-form-item>
 
-              <div class="editor-actions">
+              <div class="editor-actions" :class="{ 'editor-actions--dirty': dirty && !saved }">
                 <n-button type="primary" :loading="saving" @click="save">{{
                   t('problem.save')
                 }}</n-button>
+                <span v-if="dirty && !saved" class="dirty-hint">{{
+                  t('problem.unsavedHint')
+                }}</span>
                 <span v-if="saved" class="saved-hint">{{ t('problem.saved') }}</span>
               </div>
             </n-form>
@@ -603,6 +606,22 @@ async function save() {
   display: flex;
   align-items: center;
   gap: 12px;
+  /* 吸底：表单较长时保存按钮始终可见，不用滚到底部才能保存 */
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0;
+  background: var(--bg-elevated);
+  border-top: 1px solid var(--border);
+}
+
+/* 有未保存修改时边界与提示用强调色，编辑状态一眼可辨 */
+.editor-actions--dirty {
+  border-top-color: var(--accent);
+}
+
+.dirty-hint {
+  color: var(--accent);
+  font-size: 13px;
 }
 
 .saved-hint {

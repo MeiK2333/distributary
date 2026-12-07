@@ -239,7 +239,7 @@ const form = reactive({ display_id: '', title: '' })
 
 const rules = computed<FormRules>(() => ({
   display_id: [
-    { required: true, message: t('problems.validateDisplayId') },
+    { required: true, message: t('problem.validateDisplayId') },
     {
       pattern: /^[A-Za-z0-9][A-Za-z0-9_-]*$/,
       message: t('problems.displayIdPattern'),
@@ -328,6 +328,7 @@ const pagination = computed<PaginationProps>(() => ({
       :data="items"
       :loading="loading"
       :pagination="pagination"
+      :scroll-x="1100"
       remote
     />
   </n-space>
