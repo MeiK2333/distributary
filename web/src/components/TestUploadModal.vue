@@ -13,6 +13,7 @@ import {
 } from 'naive-ui'
 import { uploadTest } from '@/api/problems'
 import { ApiError } from '@/api/request'
+import { apiErrorMessage } from '@/utils/errorMessage'
 import { useAuthModalStore } from '@/stores/authModal'
 
 const props = defineProps<{
@@ -30,8 +31,8 @@ type PairStatus = 'pending' | 'uploading' | 'done' | 'failed'
 interface Pair {
   id: number
   name: string
-  input: File
-  output: File
+  input: File | null
+  output: File | null
   status: PairStatus
   error: string
 }
@@ -60,8 +61,8 @@ function rebuild(fileList: UploadFileInfo[]) {
   pairs.value = [...stems].map((stem) => ({
     id: pairSeq++,
     name: stem,
-    input: inputs.get(stem) ?? new File([], stem),
-    output: outputs.get(stem) ?? new File([], stem),
+    input: inputs.get(stem) ?? null,
+    output: outputs.get(stem) ?? null,
     status: inputs.has(stem) && outputs.has(stem) ? 'pending' : 'failed',
     error: inputs.has(stem) ? t('tests.uploadMissingAns') : t('tests.uploadMissingIn'),
   }))
@@ -90,12 +91,12 @@ async function submit() {
       pair.status = 'uploading'
       pair.error = ''
       try {
-        await uploadTest(props.displayId, pair.name, pair.input, pair.output)
+        await uploadTest(props.displayId, pair.name, pair.input!, pair.output!)
         pair.status = 'done'
         ok += 1
       } catch (err) {
         pair.status = 'failed'
-        pair.error = err instanceof ApiError ? err.message : t('problems.errFallback')
+        pair.error = apiErrorMessage(err, t)
         if (err instanceof ApiError && err.status === 401) {
           authModalStore.open('login')
           break
@@ -132,12 +133,12 @@ const columns = computed<DataTableColumns<Pair>>(() => [
   {
     title: t('tests.inFile'),
     key: 'input',
-    render: (row) => row.input.name,
+    render: (row) => row.input?.name ?? t('common.fileNotChosen'),
   },
   {
     title: t('tests.ansFile'),
     key: 'output',
-    render: (row) => row.output.name,
+    render: (row) => row.output?.name ?? t('common.fileNotChosen'),
   },
   {
     title: t('tests.uploadStatus'),

@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NForm, NFormItem, NInput, useMessage } from 'naive-ui'
 import { login, register } from '@/api/auth'
-import { ApiError } from '@/api/request'
+import { apiErrorMessage } from '@/utils/errorMessage'
 
 const props = defineProps<{ mode: 'login' | 'register' }>()
 const emit = defineEmits<{ success: []; switchMode: [mode: 'login' | 'register'] }>()
@@ -14,12 +14,6 @@ const message = useMessage()
 const username = ref('')
 const password = ref('')
 const submitting = ref(false)
-
-// 后端 detail → 本地化文案
-const errorKeys: Record<string, string> = {
-  'invalid credentials': 'auth.errInvalidCredentials',
-  'username already exists': 'auth.errUsernameExists',
-}
 
 async function submit() {
   submitting.value = true
@@ -32,14 +26,7 @@ async function submit() {
     }
     emit('success')
   } catch (e) {
-    if (e instanceof ApiError) {
-      // 后端错误体形如 {detail: "..."}，取 detail 映射本地化文案
-      const detail =
-        typeof e.data === 'string' ? e.data : (e.data as { detail?: string } | null)?.detail
-      message.error(t(errorKeys[detail ?? ''] ?? 'auth.errFallback'))
-    } else {
-      message.error(t('auth.errFallback'))
-    }
+    message.error(apiErrorMessage(e, t))
   } finally {
     submitting.value = false
   }

@@ -1,15 +1,20 @@
 const TOKEN_KEY = 'token'
 
+/** token 变更（登录 / 401 清除 / 登出）时派发，供响应式登录态（stores/session.ts）同步 UI。 */
+export const TOKEN_CHANGED_EVENT = 'dsh:token-changed'
+
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)
 }
 
 export function setToken(token: string): void {
   localStorage.setItem(TOKEN_KEY, token)
+  window.dispatchEvent(new Event(TOKEN_CHANGED_EVENT))
 }
 
 export function clearToken(): void {
   localStorage.removeItem(TOKEN_KEY)
+  window.dispatchEvent(new Event(TOKEN_CHANGED_EVENT))
 }
 
 /** detail 是字符串就用它；是对象（如构建失败带 build_log）就取其中的 message。 */

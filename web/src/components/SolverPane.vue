@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { NButton, useMessage } from 'naive-ui'
 import { listCodeAssets, type CodeAssetItem } from '@/api/problems'
 import { ApiError } from '@/api/request'
+import { apiErrorMessage } from '@/utils/errorMessage'
 import { useAuthModalStore } from '@/stores/authModal'
 import SolverItemPane from '@/components/SolverItemPane.vue'
 
@@ -40,7 +41,7 @@ async function load() {
       authModalStore.open('login')
       return
     }
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   } finally {
     loading.value = false
   }

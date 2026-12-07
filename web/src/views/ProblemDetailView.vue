@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, h, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, h, onUnmounted, reactive, ref, watch } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
   NButton,
@@ -14,6 +14,7 @@ import {
   NTabPane,
   NTabs,
   useMessage,
+  useDialog,
   type FormInst,
   type FormRules,
 } from 'naive-ui'
@@ -27,7 +28,8 @@ import {
   type ProblemDetail,
   type SampleItem,
 } from '@/api/problems'
-import { ApiError } from '@/api/request'
+import { ApiError, getToken } from '@/api/request'
+import { apiErrorMessage } from '@/utils/errorMessage'
 import { useAuthModalStore } from '@/stores/authModal'
 import StatementContent from '@/components/StatementContent.vue'
 import TestsPane from '@/components/TestsPane.vue'
@@ -61,6 +63,7 @@ function switchTab(tab: string) {
   })
 }
 const message = useMessage()
+const dialog = useDialog()
 
 const displayId = computed(() => String(route.params.displayId ?? ''))
 
@@ -85,6 +88,26 @@ const subTabs = computed(() => {
   ] as const
   return problem.value?.mode === 'standard' ? tabs.filter((tab) => tab !== 'checker') : [...tabs]
 })
+
+// URL 里的 tab 非法（如 standard 模式访问 /checker）时显示回退 overview，同时修正地址栏
+watch(
+  [() => route.params.tab, subTabs] as const,
+  ([tab]) => {
+    const raw = String(tab ?? 'overview')
+    if (
+      !loading.value &&
+      problem.value !== null &&
+      raw !== 'overview' &&
+      !subTabs.value.includes(raw as (typeof subTabs.value)[number])
+    ) {
+      void router.replace({
+        name: 'problem-detail',
+        params: { displayId: displayId.value, tab: 'overview' },
+      })
+    }
+  },
+  { immediate: true },
+)
 
 // testlib 相关 tab 附带 OI Wiki 外链
 const testlibDocLinks: Partial<Record<(typeof subTabs.value)[number], string>> = {
@@ -137,7 +160,7 @@ async function load() {
       notFound.value = true
       return
     }
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   } finally {
     loading.value = false
   }
@@ -153,11 +176,11 @@ async function reloadSamples() {
   }
 }
 
-// 登录框关闭（含登录成功）后若已持有 token，则重新加载
+// 登录框关闭后仅在确实持有 token（登录成功）时重载；用户取消不该触发 401 → 再弹框的循环
 watch(
   () => authModalStore.modal,
   (mode, prev) => {
-    if (prev !== null && mode === null) load()
+    if (prev !== null && mode === null && getToken()) load()
   },
 )
 
@@ -197,6 +220,55 @@ function syncForm(p: ProblemDetail) {
 watch(problem, (p) => {
   if (p) syncForm(p)
 })
+
+// ---- 未保存修改守卫：切 tab / 切题目 / 离开页面 / 关闭浏览器时确认 ----
+
+const dirty = computed(() => {
+  const p = problem.value
+  if (!p) return false
+  return (
+    form.display_id !== p.display_id ||
+    form.title !== p.title ||
+    form.description !== p.description ||
+    form.input_description !== p.input_description ||
+    form.output_description !== p.output_description ||
+    form.hint !== p.hint ||
+    form.time_limit !== p.time_limit ||
+    form.memory_limit !== p.memory_limit ||
+    form.format !== p.format ||
+    form.mode !== p.mode ||
+    form.style !== p.style
+  )
+})
+
+/** dirty 时弹确认框；resolve(true) = 放弃修改继续导航。 */
+function confirmLeave(): Promise<boolean> {
+  if (!dirty.value) return Promise.resolve(true)
+  return new Promise((resolve) => {
+    dialog.warning({
+      title: t('problem.unsavedConfirm'),
+      positiveText: t('problem.leaveDiscard'),
+      negativeText: t('tests.cancel'),
+      onPositiveClick: () => resolve(true),
+      onNegativeClick: () => resolve(false),
+      onClose: () => resolve(false),
+      onMaskClick: () => resolve(false),
+    })
+  })
+}
+
+// 切 tab 与换题目是同一路由内的参数更新，走 update；跳去别的页面走 leave
+onBeforeRouteUpdate(async () => confirmLeave())
+onBeforeRouteLeave(async () => confirmLeave())
+
+function onBeforeUnload(e: BeforeUnloadEvent) {
+  if (dirty.value) {
+    e.preventDefault()
+    e.returnValue = ''
+  }
+}
+window.addEventListener('beforeunload', onBeforeUnload)
+onUnmounted(() => window.removeEventListener('beforeunload', onBeforeUnload))
 
 const formRef = ref<FormInst | null>(null)
 
@@ -264,7 +336,7 @@ async function save() {
       })
     }
   } catch (err) {
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   } finally {
     saving.value = false
   }

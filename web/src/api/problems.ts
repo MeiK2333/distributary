@@ -369,6 +369,19 @@ export function getValidatorRun(
   return request<ValidatorRun>(validatorRunsUrl(displayId, validatorId, runId))
 }
 
+// ---- 执行链路资源就绪状态：单请求替代逐类轮询（generator/validator/checker 需编译通过，solver 需标程且编译通过） ----
+
+export interface Readiness {
+  generator: boolean
+  validator: boolean
+  solver: boolean
+  checker: boolean
+}
+
+export function getReadiness(displayId: string): Promise<Readiness> {
+  return request<Readiness>(`/api/problems/${encodeURIComponent(displayId)}/readiness`)
+}
+
 // ---- Tests 批量执行：逐行结论进 tests 表，批次终态在 run 目录的 status.json ----
 
 export interface TestExecuteAll {

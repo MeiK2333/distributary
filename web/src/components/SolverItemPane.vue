@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { NAlert, NButton, NPopconfirm, NSelect, NSwitch, NTag, useMessage } from 'naive-ui'
 import { createCodeAsset, deleteCodeAsset, getCodeAsset, updateCodeAsset } from '@/api/problems'
 import type { CodeAssetItem } from '@/api/problems'
-import { ApiError } from '@/api/request'
+import { apiErrorMessage } from '@/utils/errorMessage'
 import { streamSse } from '@/api/sse'
 import CopyButton from '@/components/CopyButton.vue'
 
@@ -238,7 +238,7 @@ async function toggleStandard(value: boolean) {
     if (value) emit('standardSet')
   } catch (err) {
     standard.value = prev
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   }
 }
 
@@ -265,7 +265,7 @@ async function save() {
       emit('changed')
     }
   } catch (err) {
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   } finally {
     saving.value = false
   }
@@ -281,7 +281,7 @@ async function remove() {
     message.success(t('codeAssets.deleted'))
     emit('changed')
   } catch (err) {
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   } finally {
     deleting.value = false
   }
@@ -393,7 +393,7 @@ const cancelIcon = () => h('svg', iconProps, [h('path', { d: 'M18 6L6 18M6 6l12 
               <template #icon><component :is="trashIcon" /></template>
             </n-button>
           </template>
-          {{ t('codeAssets.deleteConfirm') }}
+          {{ t('codeAssets.deleteConfirmDeps') }}
         </n-popconfirm>
         <n-button
           size="tiny"

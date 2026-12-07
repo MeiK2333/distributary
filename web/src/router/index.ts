@@ -4,6 +4,7 @@ import type { RouteLocation, RouteLocationRaw, RouteRecordRaw } from 'vue-router
 import HomeView from '@/views/HomeView.vue'
 import ProblemsView from '@/views/ProblemsView.vue'
 import ProblemDetailView from '@/views/ProblemDetailView.vue'
+import NotFoundView from '@/views/NotFoundView.vue'
 import { i18n } from '@/i18n'
 import { setPageTitle } from '@/utils/title'
 
@@ -32,6 +33,13 @@ const routes: RouteRecordRaw[] = [
       name: 'problem-detail',
       params: { ...to.params, tab: 'overview' },
     }),
+  },
+  {
+    // 兜底 404：未知路径不再渲染空白页
+    path: '/:pathMatch(.*)*',
+    name: 'not-found',
+    component: NotFoundView,
+    meta: { title: 'notFound.title' },
   },
 ]
 

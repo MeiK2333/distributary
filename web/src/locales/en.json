@@ -3,6 +3,26 @@
     "home": "Home",
     "problems": "Problems"
   },
+  "common": {
+    "copy": "Copy",
+    "copyFailed": "Copy failed",
+    "fileNotChosen": "No file selected"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "desc": "The path you visited does not exist or has been moved",
+    "back": "Back to home"
+  },
+  "errors": {
+    "fallback": "Request failed, please try again later",
+    "notAuthenticated": "Please sign in first",
+    "validation": "Input failed validation, please check and try again",
+    "displayIdExists": "Display ID already exists",
+    "problemNotFound": "Problem not found",
+    "usernameExists": "Username already exists",
+    "invalidCredentials": "Invalid username or password",
+    "unknownFormat": "Unsupported export format"
+  },
   "theme": {
     "toDark": "Switch to dark theme",
     "toLight": "Switch to light theme"
@@ -129,7 +149,9 @@
     "mode_standard": "Standard",
     "mode_special": "Special Judge",
     "style_acm": "ACM",
-    "style_oi": "OI"
+    "style_oi": "OI",
+    "unsavedConfirm": "You have unsaved changes. Leave anyway?",
+    "leaveDiscard": "Discard and leave"
   },
   "tests": {
     "name": "Name",
@@ -230,6 +252,7 @@
     "add": "Add",
     "edit": "Edit",
     "deleteConfirm": "Delete this entry?",
+    "deleteConfirmDeps": "This asset is required by the test execution pipeline; related runs will be unavailable after deletion. Delete anyway?",
     "delete": "Delete",
     "build_idle": "Not built",
     "build_building": "Building…",
@@ -337,6 +360,7 @@
     "toRegister": "No account? Sign up",
     "toLogin": "Already have an account? Sign in",
     "logout": "Sign out",
+    "loggedOut": "Signed out",
     "errInvalidCredentials": "Invalid username or password",
     "errUsernameExists": "Username already exists",
     "errFallback": "Request failed, please try again later"

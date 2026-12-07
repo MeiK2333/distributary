@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import {
   NConfigProvider,
   NMessageProvider,
+  NDialogProvider,
   NButton,
   NDropdown,
   NModal,
@@ -20,23 +21,15 @@ import {
   dateEnUS,
 } from 'naive-ui'
 import { locales, type Locale } from './i18n'
-import { getToken, clearToken } from './api/request'
+import { useSessionStore } from './stores/session'
 import { useAuthModalStore } from './stores/authModal'
 import AuthForm from './components/AuthForm.vue'
 
 const authModalStore = useAuthModalStore()
+const session = useSessionStore()
 
 const route = useRoute()
 const router = useRouter()
-
-// localStorage 不触发响应式，跟随路由刷新登录状态
-const loggedIn = ref(!!getToken())
-watch(
-  () => route.path,
-  () => {
-    loggedIn.value = !!getToken()
-  },
-)
 
 const { t, locale } = useI18n()
 
@@ -79,9 +72,10 @@ function chooseLocale(key: string | number) {
   locale.value = key as Locale
 }
 
+// 退出：清 token（登录态经 session store 实时同步 UI）并回首页，避免当前页残留登录后数据
 function logout() {
-  clearToken()
-  loggedIn.value = false
+  session.logout()
+  if (route.path !== '/') router.push('/')
 }
 
 // 顶部导航菜单：key 即路由路径
@@ -118,6 +112,7 @@ function onMenuSelect(key: string) {
 <template>
   <n-config-provider :theme="naiveTheme" :locale="naiveLocale" :date-locale="naiveDateLocale">
     <n-message-provider placement="top">
+      <n-dialog-provider>
       <header class="topbar">
         <div class="topbar-inner">
           <div class="topbar-left">
@@ -189,7 +184,7 @@ function onMenuSelect(key: string) {
                 </svg>
               </template>
             </n-button>
-            <template v-if="!loggedIn">
+            <template v-if="!session.loggedIn">
               <n-button quaternary @click="authModalStore.open('login')">
                 {{ t('auth.loginTitle') }}
               </n-button>
@@ -213,12 +208,7 @@ function onMenuSelect(key: string) {
       >
         <AuthForm
           :mode="authModalStore.modal === 'register' ? 'register' : 'login'"
-          @success="
-            () => {
-              authModalStore.close()
-              loggedIn = true
-            }
-          "
+          @success="authModalStore.close()"
           @switch-mode="authModalStore.open($event)"
         />
       </n-modal>
@@ -226,6 +216,7 @@ function onMenuSelect(key: string) {
       <main class="page">
         <RouterView />
       </main>
+      </n-dialog-provider>
     </n-message-provider>
   </n-config-provider>
 </template>

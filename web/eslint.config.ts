@@ -20,6 +20,17 @@ export default defineConfigWithVueTs(
   ...pluginVue.configs['flat/essential'],
   vueTsConfigs.recommended,
 
+  {
+    name: 'app/no-undef-components',
+    files: ['**/*.vue'],
+    rules: {
+      // 模板里用了未 import 的组件会被当成原生自定义元素静默渲染（生产事故：
+      // n-dialog-provider 漏 import，vue-tsc / 构建都不报错），这里升级为 lint 错误
+      // RouterView 由 app.use(router) 全局注册，规则不认识
+      'vue/no-undef-components': ['error', { ignorePatterns: ['RouterView'] }],
+    },
+  },
+
   ...pluginOxlint.buildFromOxlintConfigFile('.oxlintrc.json'),
 
   {

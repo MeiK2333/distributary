@@ -11,6 +11,7 @@ import {
   type CodeAssetKind,
 } from '@/api/problems'
 import { ApiError } from '@/api/request'
+import { apiErrorMessage } from '@/utils/errorMessage'
 import { streamSse } from '@/api/sse'
 import { useAuthModalStore } from '@/stores/authModal'
 import CopyButton from '@/components/CopyButton.vue'
@@ -221,7 +222,7 @@ async function load() {
       authModalStore.open('login')
       return
     }
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   } finally {
     loading.value = false
   }
@@ -259,7 +260,7 @@ async function save() {
     editing.value = false
     startBuildWatch()
   } catch (err) {
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   } finally {
     saving.value = false
   }
@@ -281,7 +282,7 @@ async function remove() {
     // 删完回到新建（编辑）模式
     editing.value = true
   } catch (err) {
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   } finally {
     deleting.value = false
   }
@@ -375,7 +376,7 @@ const cancelIcon = () => h('svg', iconProps, [h('path', { d: 'M18 6L6 18M6 6l12 
             <template #icon><component :is="trashIcon" /></template>
           </n-button>
         </template>
-        {{ t('codeAssets.deleteConfirm') }}
+        {{ t('codeAssets.deleteConfirmDeps') }}
       </n-popconfirm>
       <n-button
         size="tiny"

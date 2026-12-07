@@ -20,13 +20,17 @@ import {
 } from 'naive-ui'
 import { useRouter } from 'vue-router'
 import { createProblem, deleteProblem, listProblems, type ProblemBrief } from '@/api/problems'
-import { ApiError } from '@/api/request'
+import { ApiError, getToken } from '@/api/request'
+import { apiErrorMessage } from '@/utils/errorMessage'
 import { useAuthModalStore } from '@/stores/authModal'
+import { useThemeVars } from 'naive-ui'
 
 const { t } = useI18n()
 const message = useMessage()
 const authModalStore = useAuthModalStore()
 const router = useRouter()
+// 图标颜色跟随 naive-ui 主题（亮 / 暗色切换时同步）
+const themeVars = useThemeVars()
 
 const items = ref<ProblemBrief[]>([])
 const total = ref(0)
@@ -38,6 +42,11 @@ async function load() {
   loading.value = true
   try {
     const data = await listProblems(page.value, pageSize.value)
+    // 越界页（删除或换页码后超出范围）：后端返回空页，自动回第一页重查
+    if (data.items.length === 0 && data.total > 0 && page.value > 1) {
+      page.value = 1
+      return
+    }
     items.value = data.items
     total.value = data.total
   } catch (err) {
@@ -47,7 +56,7 @@ async function load() {
       authModalStore.open('login')
       return
     }
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   } finally {
     loading.value = false
   }
@@ -55,11 +64,11 @@ async function load() {
 
 watch(page, load, { immediate: true })
 
-// 登录框关闭（含登录成功）后若已持有 token，则重新加载列表
+// 登录框关闭后仅在确实持有 token（登录成功）时重载；用户取消不该触发 401 → 再弹框的循环
 watch(
   () => authModalStore.modal,
   (mode, prev) => {
-    if (prev !== null && mode === null) load()
+    if (prev !== null && mode === null && getToken()) load()
   },
 )
 
@@ -80,10 +89,14 @@ const trashIcon = () =>
   h('svg', iconProps, [h('path', { d: 'M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6' })])
 
 const checkIcon = () =>
-  h('svg', { ...iconProps, stroke: '#18a058' }, [h('path', { d: 'M5 13l4 4L19 7' })])
+  h('svg', { ...iconProps, stroke: themeVars.value.successColor }, [
+    h('path', { d: 'M5 13l4 4L19 7' }),
+  ])
 
 const crossIcon = () =>
-  h('svg', { ...iconProps, stroke: '#d03050' }, [h('path', { d: 'M6 6l12 12M18 6L6 18' })])
+  h('svg', { ...iconProps, stroke: themeVars.value.errorColor }, [
+    h('path', { d: 'M6 6l12 12M18 6L6 18' }),
+  ])
 
 // 可用性列：绿色对号或红色叉号，点击跳到对应 tab（标准模式的 Checker 跳概览）
 function flagRender(key: 'generator' | 'validator' | 'solver' | 'checker', tab: string) {
@@ -156,7 +169,9 @@ const columns = computed<DataTableColumns<ProblemBrief>>(() => [
                 e.preventDefault()
                 router.push(route)
               },
-              style: `text-decoration: none; color: ${allPassed ? '#18a058' : '#d03050'}`,
+              style: `text-decoration: none; color: ${
+                allPassed ? themeVars.value.successColor : themeVars.value.errorColor
+              }`,
             },
             () => [allPassed ? checkIcon() : crossIcon(), ' ', text],
           ),
@@ -260,7 +275,7 @@ async function submitCreate() {
       authModalStore.open('login')
       return
     }
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   } finally {
     creating.value = false
   }
@@ -277,7 +292,7 @@ async function remove(displayId: string) {
       authModalStore.open('login')
       return
     }
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   }
 }
 

@@ -3,6 +3,26 @@
     "home": "首页",
     "problems": "题目"
   },
+  "common": {
+    "copy": "复制",
+    "copyFailed": "复制失败",
+    "fileNotChosen": "未选择文件"
+  },
+  "notFound": {
+    "title": "页面不存在",
+    "desc": "你访问的路径不存在或已被移动",
+    "back": "回到首页"
+  },
+  "errors": {
+    "fallback": "请求失败，请稍后重试",
+    "notAuthenticated": "请先登录",
+    "validation": "输入未通过校验，请检查后重试",
+    "displayIdExists": "题目编号已存在",
+    "problemNotFound": "题目不存在",
+    "usernameExists": "用户名已存在",
+    "invalidCredentials": "用户名或密码错误",
+    "unknownFormat": "不支持的导出格式"
+  },
   "theme": {
     "toDark": "切换到暗色主题",
     "toLight": "切换到亮色主题"
@@ -129,7 +149,9 @@
     "mode_standard": "标准",
     "mode_special": "Special Judge",
     "style_acm": "ACM",
-    "style_oi": "OI"
+    "style_oi": "OI",
+    "unsavedConfirm": "有未保存的修改，确定要离开吗？",
+    "leaveDiscard": "放弃修改并离开"
   },
   "tests": {
     "name": "名称",
@@ -230,6 +252,7 @@
     "add": "新增",
     "edit": "编辑",
     "deleteConfirm": "确定删除该条记录吗？",
+    "deleteConfirmDeps": "该资源被测试点执行链路依赖，删除后相关执行将不可用。确定删除吗？",
     "delete": "删除",
     "build_idle": "未编译",
     "build_building": "编译中…",
@@ -337,6 +360,7 @@
     "toRegister": "没有账号？去注册",
     "toLogin": "已有账号？去登录",
     "logout": "退出",
+    "loggedOut": "已退出登录",
     "errInvalidCredentials": "用户名或密码错误",
     "errUsernameExists": "用户名已存在",
     "errFallback": "请求失败，请稍后重试"

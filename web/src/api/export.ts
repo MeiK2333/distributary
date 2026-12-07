@@ -1,31 +1,21 @@
-import { clearToken, getToken, ApiError } from './request'
+import { getToken } from './request'
 
 /** 导出题目包的下载路径（整题 zip）。 */
 export function problemPackagePath(displayId: string): string {
   return `/api/problems/${encodeURIComponent(displayId)}/export`
 }
 
-/** 按指定平台格式下载整题 zip 并触发浏览器保存（fetch + blob，自动带 JWT）。 */
-export async function downloadProblemPackage(displayId: string, format: string): Promise<void> {
-  const path = `/api/problems/${encodeURIComponent(displayId)}/export?format=${encodeURIComponent(format)}`
-  const response = await fetch(path, {
-    headers: getToken() ? { Authorization: `Bearer ${getToken()}` } : {},
-  })
-  if (!response.ok) {
-    let data: unknown = await response.text()
-    try {
-      data = JSON.parse(data as string)
-    } catch {
-      // 保留原始文本
-    }
-    if (response.status === 401) clearToken()
-    throw new ApiError(response.status, data)
-  }
-  const blob = await response.blob()
-  const url = URL.createObjectURL(blob)
+/**
+ * 按指定平台格式下载整题 zip：直链 <a download>，浏览器原生下载带进度，
+ * 下载端点接受 ?token=（同源相对路径，token 不落到外站）。
+ */
+export function downloadProblemPackage(displayId: string, format: string): void {
+  const url = new URL(problemPackagePath(displayId), window.location.origin)
+  url.searchParams.set('format', format)
+  const token = getToken()
+  if (token) url.searchParams.set('token', token)
   const anchor = document.createElement('a')
-  anchor.href = url
+  anchor.href = `${url.pathname}${url.search}`
   anchor.download = `${displayId}-${format === 'generic' ? 'package' : format}.zip`
   anchor.click()
-  URL.revokeObjectURL(url)
 }

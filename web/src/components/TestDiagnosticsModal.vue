@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NModal, NSpin, NTabPane, NTabs, useMessage } from 'naive-ui'
 import { getTestDiagnostics, type TestDiagnostics, type TestItem } from '@/api/problems'
-import { ApiError } from '@/api/request'
+import { apiErrorMessage } from '@/utils/errorMessage'
 
 const props = defineProps<{
   displayId: string
@@ -28,7 +28,7 @@ async function load() {
   } catch (err) {
     // 转圈保持到离场动画结束，避免卡片先塌成空白
     emit('update:show', false)
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   }
 }
 

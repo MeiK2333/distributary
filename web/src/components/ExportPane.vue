@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NTabs, NTab, useMessage } from 'naive-ui'
 import { downloadProblemPackage } from '@/api/export'
-import { ApiError } from '@/api/request'
+import { apiErrorMessage } from '@/utils/errorMessage'
 import { exportTrees } from './exportTrees'
 
 const props = defineProps<{ displayId: string }>()
@@ -56,7 +56,7 @@ async function download() {
   try {
     await downloadProblemPackage(props.displayId, format)
   } catch (err) {
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   } finally {
     downloading.value = null
   }

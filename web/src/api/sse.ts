@@ -54,21 +54,33 @@ export async function streamSse(
 
   const reader = response.body?.getReader()
   if (!reader) {
-    throw new Error('响应没有可读的流内容')
+    throw new Error('response body is not a readable stream')
   }
 
   const decoder = new TextDecoder()
   let buffer = ''
+
+  // 事件以空行分隔：\n\n 或 CRLF 流的 \r\n\r\n，取最早出现的那个分帧
+  function nextFrame(buf: string): { index: number; length: number } | null {
+    const lf = buf.indexOf('\n\n')
+    const crlf = buf.indexOf('\r\n\r\n')
+    if (lf === -1 && crlf === -1) return null
+    if (lf === -1) return { index: crlf, length: 4 }
+    if (crlf === -1) return { index: lf, length: 2 }
+    return lf <= crlf ? { index: lf, length: 2 } : { index: crlf, length: 4 }
+  }
+
   try {
     for (;;) {
       const { done, value } = await reader.read()
       if (done) break
       buffer += decoder.decode(value, { stream: true })
-      // 事件以空行（\n\n）分隔，逐块解析后从缓冲区移除
-      let index: number
-      while ((index = buffer.indexOf('\n\n')) !== -1) {
-        const block = buffer.slice(0, index)
-        buffer = buffer.slice(index + 2)
+      // 逐块解析后从缓冲区移除
+      for (;;) {
+        const frame = nextFrame(buffer)
+        if (frame === null) break
+        const block = buffer.slice(0, frame.index)
+        buffer = buffer.slice(frame.index + frame.length)
         parseBlock(block, onEvent)
       }
     }

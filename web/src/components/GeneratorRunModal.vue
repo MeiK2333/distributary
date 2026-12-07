@@ -22,6 +22,7 @@ import {
   type GeneratorRun,
 } from '@/api/problems'
 import { ApiError } from '@/api/request'
+import { apiErrorMessage } from '@/utils/errorMessage'
 import { streamSse } from '@/api/sse'
 import { useAuthModalStore } from '@/stores/authModal'
 
@@ -59,12 +60,15 @@ function openModal() {
   resetGroups()
   caseStates.value = {}
   showFormError.value = ''
+  runError.value = ''
 }
 
 // 每组的名字 / 命令行由上面的表单渲染（可用变量 no = 组号），渲染结果可在表格里逐行改
 const runGroups = ref<RunGroup[]>([])
 const templateError = ref('')
 const showFormError = ref('')
+// 运行失败时留在弹窗里展示的错误（成功则自动关闭）
+const runError = ref('')
 
 function resetGroups() {
   let error = ''
@@ -254,10 +258,16 @@ function finish(ok: boolean, error: string) {
   stopTimers()
   abort?.abort()
   abort = null
-  emit('update:show', false)
   emit('saved')
-  if (ok) message.success(t('tests.genDone'))
-  else message.error(error || t('tests.genFailed'))
+  if (ok) {
+    runError.value = ''
+    emit('update:show', false)
+    message.success(t('tests.genDone'))
+  } else {
+    // 失败不自动关弹窗：保留时间线与错误详情供用户查看
+    runError.value = error || t('tests.genFailed')
+    message.error(runError.value)
+  }
 }
 
 function report(result: GeneratorRun) {
@@ -370,7 +380,7 @@ async function submit() {
       authModalStore.open('login')
       return
     }
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   }
 }
 
@@ -382,7 +392,8 @@ onUnmounted(() => {
 watch(
   () => props.show,
   (show) => {
-    if (show) openModal()
+    // 运行中重开弹窗：保留进行中的任务状态，不重置表单
+    if (show && !running.value) openModal()
   },
 )
 </script>
@@ -418,13 +429,13 @@ watch(
       :max-height="260"
     />
     <div class="gen-actions">
-      <n-button :disabled="running" @click="emit('update:show', false)">
-        {{ t('tests.cancel') }}
-      </n-button>
+      <!-- 运行中也可关闭：任务在后台继续，进度由 SSE / 轮询照常推进 -->
+      <n-button @click="emit('update:show', false)">{{ t('tests.cancel') }}</n-button>
       <n-button type="primary" :loading="submitting || running" @click="submit">
         {{ running ? t('tests.genRunning') : t('tests.genRunSubmit') }}
       </n-button>
     </div>
+    <div v-if="runError" class="gen-error">{{ runError }}</div>
   </n-modal>
 </template>
 

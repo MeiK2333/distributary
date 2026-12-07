@@ -3,7 +3,7 @@ import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NModal, NSpin, useMessage } from 'naive-ui'
 import { getTestContent, updateTest, type TestContent, type TestItem } from '@/api/problems'
-import { ApiError } from '@/api/request'
+import { apiErrorMessage } from '@/utils/errorMessage'
 import DualContentView from '@/components/DualContentView.vue'
 
 const props = defineProps<{
@@ -29,7 +29,7 @@ async function load() {
   } catch (err) {
     // 转圈保持到离场动画结束，避免卡片先塌成空白
     emit('update:show', false)
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   }
 }
 
@@ -45,7 +45,9 @@ function clearState() {
   content.value = null
 }
 
-// DualContentView 的原地单格编辑：只保存对应字段
+// DualContentView 的原地单格编辑：只保存对应字段；失败时保留编辑态与草稿
+const dualRef = ref<InstanceType<typeof DualContentView> | null>(null)
+
 async function saveField(field: 'input' | 'output', value: string) {
   if (!props.test) return
   try {
@@ -54,7 +56,8 @@ async function saveField(field: 'input' | 'output', value: string) {
     message.success(t('tests.updated'))
     emit('saved')
   } catch (err) {
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    dualRef.value?.endSaving()
+    message.error(apiErrorMessage(err, t))
   }
 }
 </script>
@@ -73,6 +76,7 @@ async function saveField(field: 'input' | 'output', value: string) {
       <n-spin v-if="loading" size="large" style="display: block; margin: 32px 0" />
       <dual-content-view
         v-else-if="content"
+        ref="dualRef"
         :input="content.input"
         :output="content.output"
         @save="saveField"

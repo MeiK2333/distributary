@@ -19,6 +19,7 @@ import {
   type AttachmentItem,
 } from '@/api/attachments'
 import { ApiError } from '@/api/request'
+import { apiErrorMessage } from '@/utils/errorMessage'
 import { useAuthModalStore } from '@/stores/authModal'
 import CopyButton from '@/components/CopyButton.vue'
 
@@ -41,7 +42,7 @@ async function load() {
       authModalStore.open('login')
       return
     }
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   } finally {
     loading.value = false
   }
@@ -100,7 +101,7 @@ async function submitUpload() {
         ok += 1
       } catch (err) {
         row.status = 'failed'
-        row.error = err instanceof ApiError ? err.message : t('problems.errFallback')
+        row.error = apiErrorMessage(err, t)
         if (err instanceof ApiError && err.status === 401) {
           authModalStore.open('login')
           break
@@ -141,7 +142,7 @@ async function removeItem(item: AttachmentItem) {
     message.success(t('attachment.deleted'))
     await load()
   } catch (err) {
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   }
 }
 
@@ -149,7 +150,7 @@ async function download(item: AttachmentItem) {
   try {
     await downloadAttachment(props.displayId, item)
   } catch (err) {
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   }
 }
 

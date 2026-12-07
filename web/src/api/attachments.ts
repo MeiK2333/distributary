@@ -1,4 +1,4 @@
-import { clearToken, getToken, request, ApiError } from './request'
+import { getToken, request } from './request'
 
 export interface AttachmentItem {
   id: number
@@ -34,28 +34,15 @@ export function attachmentDownloadPath(displayId: string, name: string): string 
   return `/api/problems/${encodeURIComponent(displayId)}/attachments/${encodeURIComponent(name)}`
 }
 
-/** 下载附件内容并触发浏览器保存（fetch + blob，自动带 JWT）。 */
-export async function downloadAttachment(displayId: string, item: AttachmentItem): Promise<void> {
-  const response = await fetch(attachmentDownloadPath(displayId, item.name), {
-    headers: getToken() ? { Authorization: `Bearer ${getToken()}` } : {},
-  })
-  if (!response.ok) {
-    let data: unknown = await response.text()
-    try {
-      data = JSON.parse(data as string)
-    } catch {
-      // 保留原始文本
-    }
-    if (response.status === 401) clearToken()
-    throw new ApiError(response.status, data)
-  }
-  const blob = await response.blob()
-  const url = URL.createObjectURL(blob)
+/** 下载附件内容并触发浏览器保存：直链 <a download> + ?token=（下载端点接受查询参数）。 */
+export function downloadAttachment(displayId: string, item: AttachmentItem): void {
+  const url = new URL(attachmentDownloadPath(displayId, item.name), window.location.origin)
+  const token = getToken()
+  if (token) url.searchParams.set('token', token)
   const anchor = document.createElement('a')
-  anchor.href = url
+  anchor.href = `${url.pathname}${url.search}`
   anchor.download = item.name
   anchor.click()
-  URL.revokeObjectURL(url)
 }
 
 /**
@@ -98,9 +85,20 @@ export function authorizeAttachmentHtml(html: string): string {
   const token = getToken()
   if (!token) return html
   return html.replace(
-    /(src=)(["'])([^"']*\/attachments\/[^"']*)\2/g,
+    /(src=)(["'])([^"']*)\2/g,
     (match, eq: string, quote: string, url: string) => {
       if (url.includes('token=')) return match
+      // 只改写指向本站附件下载接口的 src；外站 URL（含 token= 检查）一律不动
+      let parsed: URL
+      try {
+        parsed = new URL(url, window.location.origin)
+      } catch {
+        return match
+      }
+      if (parsed.origin !== window.location.origin) return match
+      const short = /^\/problems\/[^/]+\/attachments\/.+/.test(parsed.pathname)
+      const api = parsed.pathname.startsWith('/api/problems/')
+      if (!(api || short) || !parsed.pathname.includes('/attachments/')) return match
       const sep = url.includes('?') ? '&' : '?'
       return `${eq}${quote}${url}${sep}token=${encodeURIComponent(token)}${quote}`
     },

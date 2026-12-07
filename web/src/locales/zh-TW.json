@@ -3,6 +3,26 @@
     "home": "首頁",
     "problems": "題目"
   },
+  "common": {
+    "copy": "複製",
+    "copyFailed": "複製失敗",
+    "fileNotChosen": "未選擇檔案"
+  },
+  "notFound": {
+    "title": "頁面不存在",
+    "desc": "你造訪的路徑不存在或已被移動",
+    "back": "回到首頁"
+  },
+  "errors": {
+    "fallback": "請求失敗，請稍後重試",
+    "notAuthenticated": "請先登入",
+    "validation": "輸入未通過校驗，請檢查後重試",
+    "displayIdExists": "題目編號已存在",
+    "problemNotFound": "題目不存在",
+    "usernameExists": "使用者名稱已存在",
+    "invalidCredentials": "使用者名稱或密碼錯誤",
+    "unknownFormat": "不支援的匯出格式"
+  },
   "theme": {
     "toDark": "切換到暗色主題",
     "toLight": "切換到亮色主題"
@@ -129,7 +149,9 @@
     "mode_standard": "標準",
     "mode_special": "特判",
     "style_acm": "ACM",
-    "style_oi": "OI"
+    "style_oi": "OI",
+    "unsavedConfirm": "有未儲存的修改，確定要離開嗎？",
+    "leaveDiscard": "放棄修改並離開"
   },
   "tests": {
     "name": "名稱",
@@ -230,6 +252,7 @@
     "add": "新增",
     "edit": "編輯",
     "deleteConfirm": "確定刪除該條記錄嗎？",
+    "deleteConfirmDeps": "該資源被測試點執行鏈路依賴，刪除後相關執行將不可用。確定刪除嗎？",
     "delete": "刪除",
     "build_idle": "未編譯",
     "build_building": "編譯中…",
@@ -337,6 +360,7 @@
     "toRegister": "沒有帳號？去註冊",
     "toLogin": "已有帳號？去登入",
     "logout": "登出",
+    "loggedOut": "已登出",
     "errInvalidCredentials": "使用者名稱或密碼錯誤",
     "errUsernameExists": "使用者名稱已存在",
     "errFallback": "請求失敗，請稍後重試"

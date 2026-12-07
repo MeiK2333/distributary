@@ -1,23 +1,18 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { NButton } from 'naive-ui'
-import { getToken } from '@/api/request'
+import { useSessionStore } from '@/stores/session'
 import { useAuthModalStore } from '@/stores/authModal'
 
 const { t } = useI18n()
 const router = useRouter()
 const authModalStore = useAuthModalStore()
+const session = useSessionStore()
 
-// 首页不请求任何接口，登录态只读本地 token；登录框关闭（含登录成功）后重算
-const loggedIn = ref(!!getToken())
-watch(
-  () => authModalStore.modal,
-  (mode, prev) => {
-    if (prev !== null && mode === null) loggedIn.value = !!getToken()
-  },
-)
+// 登录态来自 session store（响应式），过期 401 清 token 后实时变化
+const loggedIn = computed(() => session.loggedIn)
 
 // 未登录去注册 / 登录，已登录进题目列表
 const actions = computed(() =>

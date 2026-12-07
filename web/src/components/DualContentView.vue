@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton } from 'naive-ui'
 import { h } from 'vue'
@@ -22,6 +22,9 @@ const { t } = useI18n()
 // 每个数据格独立进入编辑态：editingField 为当前编辑的字段，draft 是编辑草稿
 const editingField = ref<'input' | 'output' | null>(null)
 const draft = ref('')
+// 正在保存的字段：确认后保持编辑态直到父组件回写 props（成功）或调用 cancelEdit（失败），
+// 保存失败时草稿不丢
+const savingField = ref<'input' | 'output' | null>(null)
 
 function startEdit(field: 'input' | 'output') {
   editingField.value = field
@@ -31,18 +34,30 @@ function startEdit(field: 'input' | 'output') {
 function cancelEdit() {
   editingField.value = null
   draft.value = ''
+  savingField.value = null
 }
+
+defineExpose({ cancelEdit, endSaving: () => (savingField.value = null) })
 
 function confirmEdit(field: 'input' | 'output') {
   if (draft.value === props[field]) {
     cancelEdit()
     return
   }
+  savingField.value = field
   emit('save', field, draft.value)
-  // 保存结果由父组件回写 props；这里先退出编辑态
-  editingField.value = null
-  draft.value = ''
 }
+
+// 父组件把保存值回写 props（成功）后自动退出编辑态
+watch(
+  () => [props.input, props.output] as const,
+  ([input, output]) => {
+    const field = savingField.value
+    if (!field) return
+    if ((field === 'input' ? input : output) === draft.value) cancelEdit()
+    else savingField.value = null
+  },
+)
 
 // 与 CopyButton 风格一致的内联 svg 图标（模板中以 icon slot 使用）
 const iconProps = {
@@ -78,6 +93,8 @@ const cancelIcon = icon('<path d="M18 6L6 18M6 6l12 12" />')
               quaternary
               circle
               type="primary"
+              :loading="savingField === field"
+              :disabled="savingField !== null && savingField !== field"
               :title="t('tests.save')"
               :aria-label="t('tests.save')"
               @click="confirmEdit(field)"
@@ -91,6 +108,7 @@ const cancelIcon = icon('<path d="M18 6L6 18M6 6l12 12" />')
               quaternary
               circle
               type="error"
+              :disabled="savingField === field"
               :title="t('tests.cancel')"
               :aria-label="t('tests.cancel')"
               @click="cancelEdit"

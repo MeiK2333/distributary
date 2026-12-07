@@ -26,11 +26,12 @@ import {
   executeAllTests,
   getTestBatchRun,
   getSingleCodeAsset,
-  listCodeAssets,
+  getReadiness,
   type TestItem,
   type JudgeMode,
 } from '@/api/problems'
 import { ApiError } from '@/api/request'
+import { apiErrorMessage } from '@/utils/errorMessage'
 import { streamSse } from '@/api/sse'
 import { useAuthModalStore } from '@/stores/authModal'
 import TestContentModal from '@/components/TestContentModal.vue'
@@ -75,7 +76,7 @@ async function load() {
       authModalStore.open('login')
       return
     }
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   } finally {
     loading.value = false
   }
@@ -91,8 +92,17 @@ watch(
   },
 )
 
-// 切换 sample / pretest：先让 switch 更新，请求失败后回滚并报错
+// 切换 sample / pretest：先让 switch 更新，请求失败后回滚并报错；
+// 请求进行中禁用该 switch，避免连点造成乱序提交（后写覆盖先写）
+const pendingFlags = ref<Set<string>>(new Set())
+
+function flagKey(row: TestItem, field: 'sample' | 'pretest'): string {
+  return `${row.id}:${field}`
+}
+
 async function toggleFlag(row: TestItem, field: 'sample' | 'pretest', value: boolean) {
+  const key = flagKey(row, field)
+  pendingFlags.value = new Set(pendingFlags.value).add(key)
   const prev = row[field]
   row[field] = value
   try {
@@ -101,7 +111,11 @@ async function toggleFlag(row: TestItem, field: 'sample' | 'pretest', value: boo
     if (field === 'sample') emit('changed')
   } catch (err) {
     row[field] = prev
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
+  } finally {
+    const next = new Set(pendingFlags.value)
+    next.delete(key)
+    pendingFlags.value = next
   }
 }
 
@@ -109,6 +123,7 @@ const flagSwitch = (row: TestItem, field: 'sample' | 'pretest') =>
   h(NSwitch, {
     value: row[field],
     size: 'small',
+    disabled: pendingFlags.value.has(flagKey(row, field)),
     onUpdateValue: (value: boolean) => toggleFlag(row, field, value),
   })
 
@@ -150,7 +165,7 @@ async function remove(row: TestItem) {
     emit('changed')
     await load()
   } catch (err) {
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   } finally {
     deleting.value = false
   }
@@ -180,11 +195,13 @@ const terminalIcon = () =>
   ])
 
 // ---- 执行按钮的前置条件：Validator / 标程 Solver /（SPJ 时）Checker 均需编译通过 ----
-// 404 表示该资源还不存在，属预期；其余错误静默降级为禁用
+// 就绪状态来自单个 readiness 聚合接口；generator 资产本身另取（弹窗需要它的 id）。
+// 404 表示该资源还不存在，属预期；接口失败时按钮禁用并给出原因
 
 const validatorOk = ref(false)
 const solverOk = ref(false)
 const checkerOk = ref(false)
+const readinessFailed = ref(false)
 // Generator 的存在与编译状态单独记：不存在时走「跳转 tab」而不是禁用
 const generatorAsset = ref<CodeAssetItem | null>(null)
 
@@ -199,35 +216,30 @@ async function fetchAsset(
   }
 }
 
-async function hasCompiledStandardSolver(): Promise<boolean> {
-  // 列表接口按页返回（page_size ≤ 100），循环取满
-  const pageSize = 100
-  for (let pageCount = 1; ; pageCount++) {
-    const data = await listCodeAssets(props.displayId, 'solver', pageCount, pageSize)
-    if (data.items.some((item) => item.compiled && item.standard)) return true
-    if (data.items.length >= data.total) return false
-  }
-}
-
 async function loadReadiness() {
   if (!props.displayId) return
   try {
-    const [generator, validator, checker, solver] = await Promise.all([
+    const [generator, readiness] = await Promise.all([
       fetchAsset('generator'),
-      fetchAsset('validator'),
-      fetchAsset('checker'),
-      hasCompiledStandardSolver(),
+      getReadiness(props.displayId),
     ])
     generatorAsset.value = generator
-    validatorOk.value = validator !== null && validator.compiled
-    checkerOk.value = checker !== null && checker.compiled
-    solverOk.value = solver
+    validatorOk.value = readiness.validator
+    checkerOk.value = readiness.checker
+    solverOk.value = readiness.solver
+    readinessFailed.value = false
   } catch {
-    // 拉取失败时保持全部 false（按钮禁用），不阻断列表本身
+    // 接口失败：按钮保持禁用，原因展示在 tooltip 里，不静默
+    generatorAsset.value = null
+    validatorOk.value = false
+    checkerOk.value = false
+    solverOk.value = false
+    readinessFailed.value = true
   }
 }
 
 const runDisabledReason = computed<string | null>(() => {
+  if (readinessFailed.value) return t('problems.errFallback')
   // validator 可缺：缺失（或未编译）时跳过校验阶段，时间线上用黄色标记
   if (!solverOk.value) return t('tests.noStandardSolver')
   if (props.mode === 'special' && !checkerOk.value) return t('tests.noChecker')
@@ -236,6 +248,7 @@ const runDisabledReason = computed<string | null>(() => {
 
 // Generator 生成的门槛：validator 不要求（缺失时跳过校验阶段）
 const genDisabledReason = computed<string | null>(() => {
+  if (readinessFailed.value) return t('problems.errFallback')
   if (generatorAsset.value === null) return t('tests.genNoGenerator')
   if (!generatorAsset.value.compiled) return t('tests.genNotCompiled')
   if (!solverOk.value) return t('tests.noStandardSolver')
@@ -296,6 +309,8 @@ function stopSubscription() {
 }
 
 // 降级路径：SSE 不可用时按旧方式每 2s 静默刷新列表
+const EXECUTE_POLL_MS_FALLBACK = 2000
+
 function startPolling(testId: number) {
   const startedAt = Date.now()
   stopPolling()
@@ -320,8 +335,6 @@ function startPolling(testId: number) {
     })
   }, EXECUTE_POLL_MS_FALLBACK)
 }
-
-const EXECUTE_POLL_MS_FALLBACK = 2000
 
 // 订阅单行执行进度的 SSE 流：snapshot / progress / done 都按子集字段合并进行对象，
 // 按 pipelineDone 语义判定结束；超时或行被删时 abort
@@ -401,7 +414,7 @@ async function runTest(row: TestItem) {
       authModalStore.open('login')
       return
     }
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
     return
   }
   runningIds.value.add(row.id)
@@ -580,7 +593,7 @@ async function runAll() {
       authModalStore.open('login')
       return
     }
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   }
 }
 
@@ -738,7 +751,7 @@ async function submitForm() {
     showForm.value = false
     await load()
   } catch (err) {
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   } finally {
     saving.value = false
   }
@@ -869,7 +882,7 @@ const columns = computed<DataTableColumns<TestItem>>(() => {
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap',
-                  color: '#18a058',
+                  color: themeVars.value.successColor,
                   cursor: 'pointer',
                 },
                 title: row.name,

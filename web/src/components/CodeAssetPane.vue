@@ -31,6 +31,7 @@ import {
   type ValidatorRun,
 } from '@/api/problems'
 import { ApiError } from '@/api/request'
+import { apiErrorMessage } from '@/utils/errorMessage'
 import { streamSse } from '@/api/sse'
 import { useAuthModalStore } from '@/stores/authModal'
 import CopyButton from '@/components/CopyButton.vue'
@@ -66,7 +67,7 @@ async function load() {
       authModalStore.open('login')
       return
     }
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   } finally {
     loading.value = false
   }
@@ -92,7 +93,7 @@ function formatSize(bytes: number): string {
 }
 
 function errorMessage(err: unknown): string {
-  return err instanceof ApiError ? err.message : t('problems.errFallback')
+  return apiErrorMessage(err, t)
 }
 
 // ---- 查看代码 ----
@@ -174,7 +175,7 @@ async function submitForm() {
     showForm.value = false
     await load()
   } catch (err) {
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   } finally {
     saving.value = false
   }
@@ -198,7 +199,7 @@ async function updateField(row: CodeAssetItem, field: 'standard', value: boolean
     }
   } catch (err) {
     row.standard = prev
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   }
 }
 
@@ -213,7 +214,7 @@ async function remove(row: CodeAssetItem) {
     message.success(t('codeAssets.deleted'))
     await load()
   } catch (err) {
-    message.error(err instanceof ApiError ? err.message : t('problems.errFallback'))
+    message.error(apiErrorMessage(err, t))
   } finally {
     deleting.value = false
   }
